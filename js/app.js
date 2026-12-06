@@ -1618,9 +1618,13 @@ window.App = (function () {
             </p>
             ${set.letterheadDataUrl
               ? `<div style="border:1px solid var(--border-soft);border-radius:14px;padding:12px;text-align:center;margin-bottom:12px;background:#F8FAFD;">
-                  <img src="${set.letterheadDataUrl}" alt="Logo institucional" style="max-height:70px;max-width:100%;object-fit:contain;" />
+                  <img src="${set.letterheadDataUrl}" alt="Logo institucional personalizado" style="max-height:70px;max-width:100%;object-fit:contain;" />
+                  <div style="font-size:11px;color:var(--text-muted);margin-top:6px;">Timbrado personalizado ativo</div>
                 </div>`
-              : `<div style="border:1px dashed var(--border-pill);border-radius:14px;padding:16px;text-align:center;margin-bottom:12px;font-size:12px;color:var(--text-muted);">Usando cabeçalho vetorial padrão Santa Casa Fernandópolis</div>`}
+              : `<div style="border:1px solid var(--border-soft);border-radius:14px;padding:14px;text-align:center;margin-bottom:12px;background:#F8FAFD;">
+                  <img src="assets/logo-santa-casa.png" alt="Logo oficial Santa Casa Fernandópolis" style="max-height:54px;max-width:100%;object-fit:contain;" />
+                  <div style="font-size:11px;color:#166534;font-weight:600;margin-top:6px;">✓ Usando logotipo oficial da Santa Casa de Fernandópolis em todos os documentos</div>
+                </div>`}
             <div class="btn-row">
               <label class="btn btn-outline" style="cursor:pointer;">
                 Enviar Imagem do Timbrado

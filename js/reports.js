@@ -10,6 +10,14 @@ window.NEPHReports = (function () {
       .replace(/"/g, '&quot;');
   }
 
+  function getOfficialLogoUrl() {
+    try {
+      return new URL('assets/logo-santa-casa.png', window.location.href).href;
+    } catch (e) {
+      return 'assets/logo-santa-casa.png';
+    }
+  }
+
   function defaultLetterheadSVG(settings) {
     if (settings.letterheadDataUrl) {
       return `
@@ -17,20 +25,12 @@ window.NEPHReports = (function () {
           <img src="${settings.letterheadDataUrl}" alt="Papel Timbrado" class="lh-custom-img" />
         </div>`;
     }
+    const logoUrl = getOfficialLogoUrl();
     return `
       <div class="lh-header">
         <div class="lh-line"></div>
         <div class="lh-brand">
-          <svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true">
-            <rect x="14" y="3" width="12" height="34" rx="2.5" fill="#475569"/>
-            <rect x="3" y="14" width="34" height="12" rx="2.5" fill="#94A3B8"/>
-            <path d="M14 14h12v12H14z" fill="#1F87FF"/>
-            <path d="M16 25c2-5 6-8 11-9" stroke="#ffffff" stroke-width="2.2" fill="none" stroke-linecap="round"/>
-          </svg>
-          <div>
-            <div class="lh-title">${esc(settings.institutionShort || 'Santa Casa')}</div>
-            <div class="lh-sub">${esc(settings.department || 'Núcleo de Educação Permanente e Humanização')}</div>
-          </div>
+          <img src="${logoUrl}" alt="Santa Casa Fernandópolis" class="lh-official-logo" />
         </div>
         <div class="lh-line"></div>
       </div>`;
@@ -102,13 +102,21 @@ window.NEPHReports = (function () {
     .lh-line {
       flex: 1;
       height: 4px;
-      background: linear-gradient(90deg, #334155, #94a3b8);
+      background: linear-gradient(90deg, #16336B, #1BC1C2);
       border-radius: 4px;
     }
     .lh-brand {
       display: flex;
       align-items: center;
-      gap: 10px;
+      justify-content: center;
+      padding: 0 6px;
+    }
+    .lh-official-logo {
+      height: 52px;
+      width: auto;
+      max-width: 240px;
+      object-fit: contain;
+      display: block;
     }
     .lh-title {
       font-size: 19px;
