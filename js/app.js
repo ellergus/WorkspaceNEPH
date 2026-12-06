@@ -537,10 +537,12 @@ window.App = (function () {
               </select>
             </div>
             <div class="milestone-track">
-              <div class="milestone-fill" style="width:${Math.max(14, progressPct)}%;">${progressPct}%</div>
+              <div class="milestone-fill" style="width:${Math.max(18, progressPct)}%;">
+                <span class="milestone-fill-note">${esc(progressNote)}</span>
+                <span>${progressPct}%</span>
+              </div>
               <div class="milestone-markers">
-                <span class="milestone-tick">${esc(progressNote)}</span>
-                <span class="milestone-tick">Relatório Anual</span>
+                <span class="milestone-tick">Meta Anual</span>
               </div>
             </div>
           </section>
