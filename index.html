@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>WorkspaceAmanda · Educação Permanente & Humanização (NEPH)</title>
-  <meta name="description" content="Plataforma digital de apoio para o Núcleo de Educação Permanente e Humanização (NEPH): treinamentos, Calendário da Saúde, Humanização (PIH/GTH/CIH), rastreio individual e indicadores automáticos." />
+  <title>WorkspaceNEPH · Educação Permanente &amp; Humanização</title>
+  <meta name="description" content="Plataforma digital do Núcleo de Educação Permanente e Humanização (NEPH · Santa Casa): treinamentos, leitura de lista de presença em PDF com IA, Calendário da Saúde, Humanização e indicadores automáticos." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -19,8 +19,19 @@
     <aside id="sidebar" class="sidebar" aria-label="Navegação principal">
       <div class="sidebar-top">
         <a href="#painel" class="brand-mark" onclick="App.navigate('painel'); return false;">
-          <span class="brand-script">Amanda</span>
-          <span class="brand-sub">NEPH · Santa Casa</span>
+          <div class="brand-logo-row">
+            <span class="brand-cross" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 28 28" fill="none">
+                <rect x="10" y="2" width="8" height="24" rx="2.5" fill="#1F2430"/>
+                <rect x="2" y="10" width="24" height="8" rx="2.5" fill="#1F87FF"/>
+                <rect x="10" y="10" width="8" height="8" rx="1.5" fill="#1F87FF"/>
+              </svg>
+            </span>
+            <div>
+              <span class="brand-neph">NEPH</span>
+              <span class="brand-sub">Santa Casa</span>
+            </div>
+          </div>
         </a>
         <button class="sidebar-close-btn" onclick="App.toggleSidebar(false)" aria-label="Fechar menu">✕</button>
       </div>
@@ -168,6 +179,7 @@
   <script src="data/seed-data.js"></script>
   <script src="js/indicators.js"></script>
   <script src="js/reports.js"></script>
+  <script src="js/ai-attendance.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

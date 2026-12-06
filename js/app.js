@@ -1,9 +1,11 @@
-// WorkspaceAmanda — Aplicação Principal (NEPH · Educação Permanente e Humanização)
+// WorkspaceNEPH — Aplicação Principal (NEPH · Educação Permanente e Humanização · Santa Casa)
 
 window.App = (function () {
-  const STORAGE_KEY = 'workspace_amanda_neph_v1';
+  const STORAGE_KEY = 'workspace_neph_v1';
+  const LEGACY_STORAGE_KEY = 'workspace_amanda_neph_v1';
   const Ind = window.NEPHIndicators;
   const Rep = window.NEPHReports;
+  const AI = window.NEPHAttendanceAI;
 
   const now = new Date();
   const pad = (n) => String(n).padStart(2, '0');
@@ -44,10 +46,12 @@ window.App = (function () {
 
   function loadState() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && parsed.settings && Array.isArray(parsed.trainings)) {
+          if (parsed.settings.geminiApiKey === undefined) parsed.settings.geminiApiKey = '';
+          if (!parsed.settings.geminiModel) parsed.settings.geminiModel = 'gemini-2.5-flash';
           return parsed;
         }
       }
@@ -643,21 +647,21 @@ window.App = (function () {
     const totalHours = filtered.reduce((acc, t) => acc + Ind.getTrainingManHours(t), 0);
     const pendingEfficacy = (state.trainings || []).filter(t => t.status === 'Realizado' && t.efficacyDueDate && !t.efficacyDone).length;
 
-    // Mandatory compliance cards
+    // Mandatory compliance cards (responsive layout — zero button overflow)
     const mandatoryHTML = window.MANDATORY_TOPICS.map(mt => {
       const latest = (state.trainings || [])
         .filter(t => t.mandatoryId === mt.id && t.status === 'Realizado')
         .sort((a, b) => b.date.localeCompare(a.date))[0];
       const badge = latest
-        ? `<span class="badge badge-green">Realizado em ${Ind.formatDateBR(latest.date)}</span>`
+        ? `<span class="badge badge-green">✓ ${Ind.formatDateBR(latest.date)}</span>`
         : `<span class="badge badge-amber">Agendar renovação</span>`;
       return `
-        <div style="background:#F8FAFD;border:1px solid var(--border-soft);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;justify-content:space-between;">
+        <div class="mandatory-card">
           <div>
-            <div style="font-size:12.5px;font-weight:700;color:var(--text-primary);">${esc(mt.name)}</div>
-            <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">${esc(mt.responsible)} · ${esc(mt.norm)}</div>
+            <div class="mandatory-card-title">${esc(mt.name)}</div>
+            <div class="mandatory-card-meta">${esc(mt.responsible)} · ${esc(mt.norm)}</div>
           </div>
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:4px;">
+          <div class="mandatory-card-footer">
             ${badge}
             <button class="btn btn-sm btn-outline" onclick="App.openTrainingModal(null, '${todayIso}', '${mt.id}')">+ Agendar</button>
           </div>
@@ -668,9 +672,10 @@ window.App = (function () {
       <div class="view-header">
         <div class="view-header-text">
           <h1>Treinamentos &amp; Educação Permanente</h1>
-          <p>Gerencie capacitações, listas de presença digitais, renovações obrigatórias, avaliação de eficácia (30 dias) e certificados.</p>
+          <p>Gerencie capacitações, importe listas de presença em PDF com IA (Gemini), acompanhe renovações obrigatórias, eficácia (30 dias) e certificados.</p>
         </div>
         <div class="btn-row">
+          <button class="btn btn-dark" onclick="App.openPdfImportModal(null)">✨ Ler Lista PDF (IA)</button>
           <button class="btn btn-outline" onclick="App.printBlankAttendance()">Lista em Branco (PDF)</button>
           <button class="btn btn-primary" onclick="App.openTrainingModal()">+ Novo Treinamento</button>
         </div>
@@ -707,7 +712,7 @@ window.App = (function () {
             <p style="font-size:12px;color:var(--text-secondary);">Higienização das Mãos, 6 Metas de Segurança, IRAS, NR-32, PGRSS, NR-1 e Integração.</p>
           </div>
         </div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;">
+        <div class="mandatory-grid">
           ${mandatoryHTML}
         </div>
       </section>
@@ -766,6 +771,7 @@ window.App = (function () {
                     <td>
                       <strong>${part}</strong>
                       <div style="font-size:11px;color:var(--text-muted);">${(t.attendeeIds || []).length} nominais</div>
+                      ${t.pdfSourceFile ? `<div style="font-size:10.5px;color:var(--brand-green);font-weight:600;margin-top:2px;">✓ PDF revisado</div>` : ''}
                     </td>
                     <td style="white-space:nowrap;">
                       ${Ind.formatNumberBR(t.durationHours, 2)} h
@@ -780,8 +786,9 @@ window.App = (function () {
                     </td>
                     <td>
                       <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                        <button class="btn btn-sm btn-primary" onclick="App.openPdfImportModal('${t.id}')" title="Ler Lista de Presença em PDF com IA Gemini">✨ PDF IA</button>
                         <button class="btn btn-sm btn-outline" onclick="App.openAttendanceModal('${t.id}')" title="Lista de Presença Digital">Presença</button>
-                        <button class="btn btn-sm btn-outline" onclick="App.printTrainingAttendance('${t.id}')" title="Imprimir Lista Oficial CFA 014">PDF</button>
+                        <button class="btn btn-sm btn-outline" onclick="App.printTrainingAttendance('${t.id}')" title="Imprimir Lista Oficial CFA 014">Imprimir</button>
                         <button class="btn btn-sm btn-outline" onclick="App.openCertificateModal('${t.id}')" title="Emitir Certificado">Cert.</button>
                         <button class="btn btn-sm btn-outline" onclick="App.openTrainingModal('${t.id}')">Editar</button>
                       </div>
@@ -1572,6 +1579,38 @@ window.App = (function () {
         </section>
 
         <div style="display:flex;flex-direction:column;gap:16px;">
+          <section class="card" style="border:1.5px solid #BFDBFE;background:linear-gradient(180deg,#FFFFFF 0%,#F7FAFF 100%);">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;">
+              <h2 class="card-title">✨ Integração IA — Google Gemini (Leitura de PDF)</h2>
+              <span class="badge ${set.geminiApiKey ? 'badge-green' : 'badge-amber'}">${set.geminiApiKey ? '✓ Token configurado' : 'Token pendente'}</span>
+            </div>
+            <p style="font-size:12.5px;color:var(--text-secondary);margin-bottom:12px;">
+              Configure o token da API do <strong>Google Gemini</strong> para ler listas de presença em PDF ou foto (mesmo manuscritas), preencher participantes automaticamente e solicitar revisão.
+              <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" style="color:var(--brand-blue);font-weight:700;">Gerar token gratuito no Google AI Studio ↗</a>
+            </p>
+            <form onsubmit="App.saveGeminiSettings(event)" class="form-grid">
+              <div class="form-field full">
+                <label>Token da API Gemini (API Key)</label>
+                <div style="display:flex;gap:6px;">
+                  <input id="geminiKeyInput" type="password" name="geminiApiKey" class="input-control" style="flex:1;" placeholder="AIzaSy..." value="${esc(set.geminiApiKey || '')}" autocomplete="off" />
+                  <button type="button" class="btn btn-sm btn-outline" onclick="const el=document.getElementById('geminiKeyInput');el.type=el.type==='password'?'text':'password';">Mostrar</button>
+                </div>
+              </div>
+              <div class="form-field full">
+                <label>Modelo Gemini</label>
+                <select name="geminiModel" class="select-control">
+                  <option value="gemini-2.5-flash" ${(set.geminiModel || 'gemini-2.5-flash') === 'gemini-2.5-flash' ? 'selected' : ''}>gemini-2.5-flash (Recomendado — melhor leitura manuscrita)</option>
+                  <option value="gemini-2.0-flash" ${set.geminiModel === 'gemini-2.0-flash' ? 'selected' : ''}>gemini-2.0-flash (Rápido)</option>
+                </select>
+              </div>
+              <div class="form-field full" style="display:flex;flex-direction:row;gap:8px;flex-wrap:wrap;">
+                <button type="submit" class="btn btn-primary">Salvar Token Gemini</button>
+                <button type="button" class="btn btn-outline" onclick="App.testGeminiSettings()">Testar Conexão</button>
+              </div>
+            </form>
+            <div id="geminiTestResult" style="margin-top:8px;font-size:12px;"></div>
+          </section>
+
           <section class="card">
             <h2 class="card-title" style="margin-bottom:8px;">Papel Timbrado Oficial (Logo / Cabeçalho)</h2>
             <p style="font-size:12.5px;color:var(--text-secondary);margin-bottom:12px;">
@@ -1616,10 +1655,11 @@ window.App = (function () {
      MODALS (TRAINING, ATTENDANCE, CERTIFICATE, PIH, MEETING, BEBE, EMPLOYEE)
      ========================================================================= */
 
-  function openModal(html) {
+  function openModal(html, wide = false) {
     const bg = document.getElementById('modalBackdrop');
     const dlg = document.getElementById('modalDialog');
     if (!bg || !dlg) return;
+    dlg.classList.toggle('modal-wide', !!wide);
     dlg.innerHTML = html;
     bg.classList.remove('hidden');
   }
@@ -1627,6 +1667,8 @@ window.App = (function () {
   function closeModal(evt) {
     if (evt && evt.target && evt.target.id !== 'modalBackdrop') return;
     const bg = document.getElementById('modalBackdrop');
+    const dlg = document.getElementById('modalDialog');
+    if (dlg) dlg.classList.remove('modal-wide');
     if (bg) bg.classList.add('hidden');
   }
 
@@ -1875,7 +1917,8 @@ window.App = (function () {
       </div>
       <div style="margin-bottom:10px;display:flex;gap:8px;flex-wrap:wrap;">
         <input type="search" class="input-control" style="flex:1;" placeholder="Filtrar colaborador na lista..." oninput="App.filterAttendanceList(this.value)" />
-        <button type="button" class="btn btn-sm btn-outline" onclick="App.printTrainingAttendance('${tr.id}')">Imprimir Lista Oficial (PDF)</button>
+        <button type="button" class="btn btn-sm btn-dark" onclick="App.openPdfImportModal('${tr.id}')">✨ Ler PDF com IA</button>
+        <button type="button" class="btn btn-sm btn-outline" onclick="App.printTrainingAttendance('${tr.id}')">Imprimir Lista (PDF)</button>
       </div>
       <form onsubmit="App.saveAttendance(event, '${tr.id}')">
         <div id="attCheckContainer" class="attendance-checklist">
@@ -1926,6 +1969,373 @@ window.App = (function () {
     closeModal();
     toast(`Presenças salvas (${tr.participantsCount} participantes)!`);
     render();
+  }
+
+  // =========================================================================
+  // LEITOR DE LISTA DE PRESENÇA EM PDF / FOTO COM IA (GOOGLE GEMINI)
+  // =========================================================================
+
+  let aiPdfDraft = null;
+
+  function openPdfImportModal(trainingId) {
+    const tr = trainingId ? state.trainings.find(t => t.id === trainingId) : null;
+    const hasKey = Boolean((state.settings.geminiApiKey || '').trim());
+    aiPdfDraft = {
+      trainingId: tr ? tr.id : null,
+      result: null,
+      applyMetadata: !tr,
+      markRealized: true
+    };
+
+    openModal(`
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title">✨ Importar Lista de Presença em PDF / Foto (IA Gemini)</h3>
+          <div style="font-size:12px;color:var(--text-secondary);">
+            ${tr ? `Treinamento selecionado: <strong>${esc(tr.title)}</strong> (${Ind.formatDateBR(tr.date)})` : 'Envie o PDF ou foto da lista assinada para criar o treinamento e preencher os participantes automaticamente.'}
+          </div>
+        </div>
+        <button class="modal-close" onclick="App.closeModal()">✕</button>
+      </div>
+
+      ${!hasKey ? `
+        <div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:14px;padding:12px 14px;margin-bottom:14px;">
+          <div style="font-size:12.5px;font-weight:700;color:#92400E;margin-bottom:6px;">🔑 Configure seu Token do Google Gemini (salvo localmente)</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <input id="inlineGeminiKey" type="password" class="input-control" style="flex:1;min-width:200px;" placeholder="Cole aqui seu token Gemini (AIzaSy...)" />
+            <button type="button" class="btn btn-sm btn-dark" onclick="App.saveInlineGeminiKey()">Salvar Token</button>
+          </div>
+          <div style="font-size:11px;color:#78350F;margin-top:5px;">
+            Ainda não tem? <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" style="color:var(--brand-blue);font-weight:700;">Crie gratuitamente no Google AI Studio ↗</a> (ou deixe vazio se o token já estiver configurado no servidor Vercel).
+          </div>
+        </div>` : `
+        <div style="display:flex;align-items:center;justify-content:space-between;background:#F0FDF4;border:1px solid #BBF7D0;border-radius:12px;padding:8px 12px;margin-bottom:14px;font-size:12px;color:#166534;">
+          <span><strong>✓ Google Gemini conectado</strong> (${esc(state.settings.geminiModel || 'gemini-2.5-flash')})</span>
+          <button type="button" class="btn btn-sm btn-outline" onclick="App.closeModal();App.navigate('configuracoes')">Alterar token</button>
+        </div>`}
+
+      ${!tr ? `
+        <div class="form-field" style="margin-bottom:14px;">
+          <label>Destino dos participantes lidos:</label>
+          <select id="pdfTargetTrainingSelect" class="select-control" onchange="App.setPdfTargetTraining(this.value)">
+            <option value="">+ Criar novo treinamento automaticamente com os dados do PDF</option>
+            ${(state.trainings || []).map(item => `<option value="${item.id}">Vincular a: ${esc(item.title)} (${Ind.formatDateBR(item.date)})</option>`).join('')}
+          </select>
+        </div>` : ''}
+
+      <label class="ai-dropzone" for="pdfAttendanceFileInput">
+        <div class="ai-dropzone-icon">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 18v-6"/><path d="m9 15 3-3 3 3"/></svg>
+        </div>
+        <strong style="font-size:14.5px;color:var(--text-primary);">Clique para selecionar o PDF ou Foto da Lista de Presença</strong>
+        <span style="font-size:12px;color:var(--text-secondary);">Aceita PDF (várias páginas), JPG ou PNG — listas impressas ou manuscritas (até 18 MB).</span>
+        <input id="pdfAttendanceFileInput" type="file" accept=".pdf,application/pdf,image/*" style="display:none;" onchange="App.handlePdfFileSelected(event)" />
+      </label>
+
+      <div id="aiPdfStatusArea"></div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="App.closeModal()">Cancelar</button>
+      </div>`, true);
+  }
+
+  function setPdfTargetTraining(val) {
+    if (!aiPdfDraft) return;
+    aiPdfDraft.trainingId = val || null;
+    aiPdfDraft.applyMetadata = !val;
+  }
+
+  function saveInlineGeminiKey() {
+    const inp = document.getElementById('inlineGeminiKey');
+    const val = (inp?.value || '').trim();
+    if (!val) { toast('Cole um token válido do Gemini.'); return; }
+    state.settings.geminiApiKey = val;
+    saveState();
+    toast('Token Gemini salvo! Agora selecione o PDF.');
+    openPdfImportModal(aiPdfDraft?.trainingId || null);
+  }
+
+  async function handlePdfFileSelected(evt) {
+    const file = evt.target.files?.[0];
+    if (!file || !aiPdfDraft) return;
+    const statusArea = document.getElementById('aiPdfStatusArea');
+    if (statusArea) {
+      statusArea.innerHTML = `
+        <div class="ai-status-box">
+          <div class="ai-spinner"></div>
+          <div>
+            <strong style="font-size:13px;">Lendo "${esc(file.name)}" com IA (Google Gemini)...</strong>
+            <div style="font-size:11.5px;color:var(--text-secondary);">Identificando nomes, cargos, setores e assinaturas. Aguarde alguns segundos.</div>
+          </div>
+        </div>`;
+    }
+
+    try {
+      const extracted = await AI.extractFromFile(file, state.settings, state.employees);
+      aiPdfDraft.result = extracted;
+      renderPdfReviewStage();
+    } catch (err) {
+      if (statusArea) {
+        statusArea.innerHTML = `
+          <div class="ai-status-box" style="background:#FFF1F2;border-color:#FECDD3;color:#9F1239;">
+            <div>
+              <strong style="font-size:13px;">Não foi possível ler o arquivo</strong>
+              <div style="font-size:12px;margin-top:3px;">${esc(err?.message || 'Erro ao processar PDF.')}</div>
+            </div>
+          </div>`;
+      }
+    }
+  }
+
+  function renderPdfReviewStage() {
+    if (!aiPdfDraft || !aiPdfDraft.result) return;
+    const res = aiPdfDraft.result;
+    const tr = aiPdfDraft.trainingId ? state.trainings.find(t => t.id === aiPdfDraft.trainingId) : null;
+    const meta = res.training || {};
+    const includedCount = res.participants.filter(p => p.included).length;
+    const lowConfCount = res.participants.filter(p => p.included && p.confidence !== 'alta').length;
+    const newEmpCount = res.participants.filter(p => p.included && !p.matchedEmployeeId).length;
+
+    openModal(`
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title">✅ Participantes Preenchidos pela IA — Revisão Necessária</h3>
+          <div style="font-size:12px;color:var(--text-secondary);">
+            Arquivo: <strong>${esc(res.fileName)}</strong> (${res.fileSizeKB} KB) · Modelo: <code>${esc(res.modelUsed)}</code>
+          </div>
+        </div>
+        <button class="modal-close" onclick="App.closeModal()">✕</button>
+      </div>
+
+      <div class="ai-review-banner">
+        <strong>⚠ Revisão obrigatória antes de salvar</strong>
+        A IA identificou e preencheu automaticamente <strong>${includedCount} participante(s)</strong>
+        (${includedCount - newEmpCount} já cadastrados e ${newEmpCount} novo(s) colaborador(es)).
+        ${lowConfCount ? `<b>${lowConfCount} linha(s) destacada(s) em amarelo</b> possuem escrita manuscrita com confiança média/baixa — confira a grafia abaixo antes de confirmar.` : 'Confira rapidamente os nomes, cargos e setores abaixo antes de confirmar.'}
+      </div>
+
+      ${!tr ? `
+        <div style="background:#F8FAFD;border:1px solid var(--border-soft);border-radius:14px;padding:12px 14px;margin-bottom:14px;">
+          <div style="font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:8px;">Dados do Treinamento extraídos do cabeçalho do PDF (edite se necessário):</div>
+          <div class="form-grid">
+            <div class="form-field full"><label>Tema do Treinamento *</label><input id="pdfMetaTitle" class="input-control" value="${esc(meta.title || res.fileName.replace(/\.[^.]+$/, ''))}" /></div>
+            <div class="form-field"><label>Facilitador</label><input id="pdfMetaFacilitator" class="input-control" value="${esc(meta.facilitator || 'NEPH')}" /></div>
+            <div class="form-field"><label>Data</label><input id="pdfMetaDate" type="date" class="input-control" value="${esc(meta.date || todayIso)}" /></div>
+            <div class="form-field"><label>Carga Horária (h)</label><input id="pdfMetaDuration" type="number" step="0.05" class="input-control" value="${meta.durationHours || 1}" /></div>
+            <div class="form-field"><label>Local</label><input id="pdfMetaLocation" class="input-control" value="${esc(meta.location || 'CET "Vera Tripeno Fernandes"')}" /></div>
+          </div>
+        </div>` : `
+        <div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:12px;padding:10px 14px;margin-bottom:12px;font-size:12.5px;color:#1E3A8A;">
+          Vinculando participantes ao treinamento: <strong>${esc(tr.title)}</strong> (${Ind.formatDateBR(tr.date)})
+        </div>`}
+
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;flex-wrap:wrap;">
+        <strong style="font-size:13px;">Participantes Extraídos (${includedCount} selecionados)</strong>
+        <button type="button" class="btn btn-sm btn-outline" onclick="App.addManualPdfRow()">+ Adicionar participante faltante</button>
+      </div>
+
+      <div class="ai-review-table-wrap">
+        <table class="ai-review-table">
+          <thead>
+            <tr>
+              <th style="width:36px;">Usar</th>
+              <th>Nome Completo</th>
+              <th style="width:155px;">Cargo / Categoria</th>
+              <th style="width:135px;">Setor</th>
+              <th style="width:118px;">Status / IA</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${res.participants.length ? res.participants.map((p, idx) => {
+              const isLow = p.confidence !== 'alta';
+              const confBadge = p.confidence === 'alta'
+                ? '<span class="badge badge-green">Alta</span>'
+                : p.confidence === 'media'
+                  ? '<span class="badge badge-amber">Conferir</span>'
+                  : '<span class="badge badge-rose">Revisar!</span>';
+              const matchBadge = p.matchedEmployeeId
+                ? '<div style="font-size:10px;color:#166534;margin-top:2px;">✓ Já cadastrado</div>'
+                : '<div style="font-size:10px;color:#1D4ED8;margin-top:2px;">+ Novo cadastro</div>';
+              return `
+                <tr class="${isLow ? 'row-low-conf' : ''}">
+                  <td style="text-align:center;">
+                    <input type="checkbox" ${p.included ? 'checked' : ''} onchange="App.togglePdfRow(${idx}, this.checked)" />
+                  </td>
+                  <td>
+                    <input type="text" value="${esc(p.name)}" onchange="App.updatePdfRowField(${idx}, 'name', this.value)" />
+                    ${p.note ? `<div style="font-size:10.5px;color:#92400E;margin-top:2px;">${esc(p.note)}</div>` : ''}
+                  </td>
+                  <td><input type="text" value="${esc(p.role)}" placeholder="Cargo..." onchange="App.updatePdfRowField(${idx}, 'role', this.value)" /></td>
+                  <td><input type="text" value="${esc(p.sector)}" placeholder="Setor..." onchange="App.updatePdfRowField(${idx}, 'sector', this.value)" /></td>
+                  <td>${confBadge}${matchBadge}</td>
+                </tr>`;
+            }).join('') : '<tr><td colspan="5" style="text-align:center;padding:18px;color:var(--text-muted);">Nenhum nome foi identificado neste PDF. Você pode adicionar manualmente acima.</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+
+      <label class="ai-confirm-box">
+        <input id="aiReviewConfirmedCheckbox" type="checkbox" />
+        <span>Confirmo que revisei os nomes, cargos e setores preenchidos automaticamente pela IA e autorizo aplicar no treinamento e nos indicadores.</span>
+      </label>
+
+      <div class="modal-footer" style="justify-content:space-between;">
+        <button type="button" class="btn btn-outline" onclick="App.openPdfImportModal(${aiPdfDraft.trainingId ? `'${aiPdfDraft.trainingId}'` : 'null'})">← Enviar outro PDF</button>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn btn-outline" onclick="App.closeModal()">Cancelar</button>
+          <button type="button" class="btn btn-primary" onclick="App.confirmPdfReviewAndApply()">Confirmar Revisão e Salvar (${includedCount})</button>
+        </div>
+      </div>`, true);
+  }
+
+  function togglePdfRow(idx, checked) {
+    if (!aiPdfDraft?.result?.participants?.[idx]) return;
+    aiPdfDraft.result.participants[idx].included = checked;
+    renderPdfReviewStage();
+  }
+
+  function updatePdfRowField(idx, field, val) {
+    if (!aiPdfDraft?.result?.participants?.[idx]) return;
+    const row = aiPdfDraft.result.participants[idx];
+    row[field] = String(val || '').trim();
+    if (field === 'name') {
+      const matched = AI.findBestEmployeeMatch(row.name, state.employees);
+      row.matchedEmployeeId = matched ? matched.id : null;
+      row.confidence = 'alta';
+      row.note = 'Revisado manualmente';
+    }
+  }
+
+  function addManualPdfRow() {
+    if (!aiPdfDraft?.result) return;
+    aiPdfDraft.result.participants.push({
+      rowId: uid('airow'),
+      included: true,
+      name: '',
+      extractedName: '',
+      role: '',
+      sector: '',
+      signed: true,
+      confidence: 'alta',
+      note: 'Adicionado manualmente',
+      matchedEmployeeId: null
+    });
+    renderPdfReviewStage();
+  }
+
+  function confirmPdfReviewAndApply() {
+    if (!aiPdfDraft?.result) return;
+    const confirmCb = document.getElementById('aiReviewConfirmedCheckbox');
+    if (confirmCb && !confirmCb.checked) {
+      toast('Marque a caixa confirmando que você revisou a lista antes de salvar.');
+      confirmCb.focus();
+      return;
+    }
+
+    const res = aiPdfDraft.result;
+    const selectedRows = res.participants.filter(p => p.included && String(p.name || '').trim());
+    const attendeeIdsSet = new Set();
+    let newEmpsAdded = 0;
+
+    selectedRows.forEach(p => {
+      const cleanName = String(p.name).trim();
+      let emp = p.matchedEmployeeId ? state.employees.find(e => e.id === p.matchedEmployeeId) : null;
+      if (!emp) emp = AI.findBestEmployeeMatch(cleanName, state.employees);
+      if (!emp) {
+        emp = {
+          id: uid('emp'),
+          name: cleanName,
+          role: p.role || 'Colaborador(a)',
+          sector: p.sector || 'NEPH',
+          admissionDate: todayIso,
+          status: 'Ativo',
+          integrationDone: true,
+          notes: `Cadastrado via leitura PDF (${res.fileName})`
+        };
+        state.employees.push(emp);
+        newEmpsAdded++;
+      }
+      attendeeIdsSet.add(emp.id);
+    });
+    state.employees.sort((a, b) => a.name.localeCompare(b.name));
+
+    let targetTr = aiPdfDraft.trainingId ? state.trainings.find(t => t.id === aiPdfDraft.trainingId) : null;
+    if (!targetTr) {
+      const titleVal = (document.getElementById('pdfMetaTitle')?.value || res.training?.title || res.fileName).trim();
+      const facVal = (document.getElementById('pdfMetaFacilitator')?.value || res.training?.facilitator || 'NEPH').trim();
+      const dateVal = document.getElementById('pdfMetaDate')?.value || res.training?.date || todayIso;
+      const durVal = Number(document.getElementById('pdfMetaDuration')?.value || res.training?.durationHours || 1) || 1;
+      const locVal = (document.getElementById('pdfMetaLocation')?.value || res.training?.location || 'CET "Vera Tripeno Fernandes"').trim();
+
+      const effD = new Date(dateVal + 'T12:00:00');
+      effD.setDate(effD.getDate() + 30);
+      const effIso = `${effD.getFullYear()}-${pad(effD.getMonth() + 1)}-${pad(effD.getDate())}`;
+
+      targetTr = {
+        id: uid('tr'),
+        title: titleVal,
+        category: res.training?.category || 'Treinamento',
+        mandatoryId: '',
+        facilitator: facVal,
+        sector: 'NEPH',
+        targetAudience: res.training?.targetAudience || 'Equipe Multiprofissional',
+        location: locVal,
+        date: dateVal,
+        time: res.training?.time || '14:00',
+        durationHours: durVal,
+        participantsCount: attendeeIdsSet.size,
+        bebeGestantes: 0, bebeAcompanhantes: 0, bebeProfissionais: 0,
+        status: 'Realizado',
+        reactionScore: null,
+        objectives: res.training?.objectives || '',
+        methodology: res.training?.methodology || 'Teórico-Prático',
+        efficacyDueDate: effIso,
+        efficacyDone: false,
+        efficacyNotes: '',
+        attendeeIds: Array.from(attendeeIdsSet),
+        pdfSourceFile: res.fileName,
+        pdfReviewedAt: todayIso
+      };
+      state.trainings.unshift(targetTr);
+    } else {
+      const merged = new Set([...(targetTr.attendeeIds || []), ...attendeeIdsSet]);
+      targetTr.attendeeIds = Array.from(merged);
+      targetTr.participantsCount = Math.max(Number(targetTr.participantsCount) || 0, targetTr.attendeeIds.length);
+      targetTr.status = 'Realizado';
+      targetTr.pdfSourceFile = res.fileName;
+      targetTr.pdfReviewedAt = todayIso;
+    }
+
+    aiPdfDraft = null;
+    saveState();
+    closeModal();
+    toast(`Revisão confirmada! ${attendeeIdsSet.size} participantes aplicados (${newEmpsAdded} novo(s) cadastro(s)).`);
+    render();
+  }
+
+  function saveGeminiSettings(evt) {
+    evt.preventDefault();
+    const fd = new FormData(evt.target);
+    state.settings.geminiApiKey = String(fd.get('geminiApiKey') || '').trim();
+    state.settings.geminiModel = String(fd.get('geminiModel') || 'gemini-2.5-flash');
+    saveState();
+    toast('Configuração do Google Gemini salva!');
+    render();
+  }
+
+  async function testGeminiSettings() {
+    const out = document.getElementById('geminiTestResult');
+    const keyInput = document.getElementById('geminiKeyInput');
+    const key = (keyInput?.value || state.settings.geminiApiKey || '').trim();
+    const model = state.settings.geminiModel || 'gemini-2.5-flash';
+    if (out) out.innerHTML = '<span style="color:var(--text-secondary);">Testando conexão com Google Gemini...</span>';
+    try {
+      await AI.testGeminiToken(key, model);
+      if (out) out.innerHTML = '<span style="color:#166534;font-weight:700;">✓ Conexão validada com sucesso! Pronto para ler listas de presença em PDF.</span>';
+      toast('Token Gemini validado com sucesso!');
+    } catch (err) {
+      if (out) out.innerHTML = `<span style="color:#9F1239;font-weight:700;">✕ Falha: ${esc(err?.message || 'Token inválido')}</span>`;
+    }
   }
 
   // Certificate Modal
@@ -2542,7 +2952,7 @@ window.App = (function () {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `WorkspaceAmanda-Backup-${todayIso}.json`;
+    a.download = `WorkspaceNEPH-Backup-${todayIso}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -2565,7 +2975,7 @@ window.App = (function () {
         toast('Backup restaurado com sucesso!');
         render();
       } catch (err) {
-        alert('Arquivo de backup inválido. Selecione um arquivo .json exportado pelo WorkspaceAmanda.');
+        alert('Arquivo de backup inválido. Selecione um arquivo .json exportado pelo WorkspaceNEPH.');
       }
     };
     reader.readAsText(file);
@@ -2686,6 +3096,16 @@ window.App = (function () {
     openAttendanceModal,
     filterAttendanceList,
     saveAttendance,
+    openPdfImportModal,
+    setPdfTargetTraining,
+    saveInlineGeminiKey,
+    handlePdfFileSelected,
+    togglePdfRow,
+    updatePdfRowField,
+    addManualPdfRow,
+    confirmPdfReviewAndApply,
+    saveGeminiSettings,
+    testGeminiSettings,
     openCertificateModal,
     printCertificateFor,
     openPihModal,

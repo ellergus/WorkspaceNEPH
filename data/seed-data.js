@@ -675,7 +675,7 @@ window.createSeedState = function createSeedState() {
     { id: 'ap-1', title: 'Plano de Desenvolvimento Individual (PDI)', what: 'Elaborar PDI para colaboradores com potencial identificado pelos líderes.', who: 'NEPH, RH e Líderes', when: 'Anual', where: 'RH e In loco', progress: 75, status: 'Em andamento' },
     { id: 'ap-2', title: 'Cronograma de Treinamentos Anual por Setor', what: 'Consolidar levantamento de necessidades de treinamento de cada setor.', who: 'Líderes e NEPH', when: 'Anual', where: 'In loco / Digital', progress: 95, status: 'Em andamento' },
     { id: 'ap-3', title: 'Cronograma com a Rede de Atenção à Saúde (RAS)', what: 'Capacitações integradas com os municípios da região via Alta Responsável.', who: 'NEPH / Alta Responsável / RAS', when: 'Trimestral', where: 'CET / COREME', progress: 60, status: 'Em andamento' },
-    { id: 'ap-4', title: 'Emissão Digital de Certificados de Participação', what: 'Disponibilizar certificados digitais padronizados para participantes dos treinamentos.', who: 'NEPH / ASCOM', when: 'Contínuo', where: 'WorkspaceAmanda', progress: 100, status: 'Concluída' },
+    { id: 'ap-4', title: 'Emissão Digital de Certificados de Participação', what: 'Disponibilizar certificados digitais padronizados para participantes dos treinamentos.', who: 'NEPH / ASCOM', when: 'Contínuo', where: 'WorkspaceNEPH', progress: 100, status: 'Concluída' },
     { id: 'ap-5', title: 'Avaliação de Eficácia de Treinamentos (30 dias)', what: 'Aplicar avaliação crítica de aprendizagem e absorção 30 dias após capacitações-chave.', who: 'Liderança do setor e NEPH', when: '30 dias pós-treino', where: 'Posto de trabalho', progress: 70, status: 'Em andamento' },
     { id: 'ap-6', title: 'Treinamento Setorial & Integração de Novos Colaboradores (90 dias)', what: 'Garantir integração de enfermagem e rotinas setoriais em até 90 dias da admissão.', who: 'NEPH, NRH e Lideranças', when: 'Mensal (até 90 dias)', where: 'CET / In loco', progress: 85, status: 'Em andamento' }
   ];
@@ -706,7 +706,9 @@ window.createSeedState = function createSeedState() {
     providerRole: 'Provedor / Administrador',
     annualHoursGoal: 6000,
     monthlyHoursGoal: 550,
-    letterheadDataUrl: '', // Amanda can upload custom PNG/JPG letterhead logo!
+    letterheadDataUrl: '', // Papel timbrado oficial (PNG/JPG)
+    geminiApiKey: '', // Token da API Google Gemini para leitura de listas em PDF
+    geminiModel: 'gemini-2.5-flash',
     isDemoData: true
   };
 
