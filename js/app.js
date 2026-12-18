@@ -50,8 +50,17 @@ window.App = (function () {
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && parsed.settings && Array.isArray(parsed.trainings)) {
+          const validFreeModels = (AI?.FREE_GEMINI_MODELS || []).map(m => m.id);
+          const defaultModel = AI?.DEFAULT_FREE_MODEL || 'gemini-3.5-flash-lite';
+          if (parsed.settings.logoDataUrl === undefined) parsed.settings.logoDataUrl = '';
+          if (parsed.settings.letterheadDataUrl === undefined) parsed.settings.letterheadDataUrl = '';
           if (parsed.settings.geminiApiKey === undefined) parsed.settings.geminiApiKey = '';
-          if (!parsed.settings.geminiModel) parsed.settings.geminiModel = 'gemini-2.5-flash';
+          if (!parsed.settings.geminiMode || !['api-free', 'web-free'].includes(parsed.settings.geminiMode)) {
+            parsed.settings.geminiMode = 'api-free';
+          }
+          if (!parsed.settings.geminiModel || (validFreeModels.length && !validFreeModels.includes(parsed.settings.geminiModel))) {
+            parsed.settings.geminiModel = defaultModel;
+          }
           return parsed;
         }
       }
@@ -137,6 +146,11 @@ window.App = (function () {
     const alerts = Ind.getAlerts(state);
     const dot = document.getElementById('notifDot');
     if (dot) dot.classList.toggle('hidden', alerts.length === 0);
+    const brandLogoEl = document.getElementById('sidebarBrandLogo');
+    if (brandLogoEl) {
+      brandLogoEl.src = state.settings.logoDataUrl || 'assets/logo-santa-casa.png';
+      brandLogoEl.alt = state.settings.institutionShort || 'Santa Casa Fernandópolis';
+    }
   }
 
   /* =========================================================================
@@ -1518,6 +1532,97 @@ window.App = (function () {
      VIEW 8: CONFIGURAÇÕES, PAPEL TIMBRADO & BACKUP (LGPD)
      ========================================================================= */
 
+  function renderGeminiFreeSettingsCard(set) {
+    const mode = set.geminiMode === 'web-free' ? 'web-free' : 'api-free';
+    const hasKey = Boolean((set.geminiApiKey || '').trim());
+    const freeModels = AI?.FREE_GEMINI_MODELS || [
+      { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (Gratuito — Recomendado)' }
+    ];
+    const currentModel = set.geminiModel || (AI?.DEFAULT_FREE_MODEL || 'gemini-3.5-flash-lite');
+    const statusBadge = mode === 'web-free'
+      ? '<span class="badge badge-green">✓ Gemini Web Gratuito ativo</span>'
+      : (hasKey
+        ? '<span class="badge badge-green">✓ Chave gratuita ativa</span>'
+        : '<span class="badge badge-amber">Chave gratuita pendente</span>');
+
+    return `
+          <section class="card" style="border:1.5px solid #BFDBFE;background:linear-gradient(180deg,#FFFFFF 0%,#F7FAFF 100%);">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+              <h2 class="card-title">✨ Integração IA — Google Gemini Gratuito (Free)</h2>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                <span class="badge badge-blue">100% Gratuito</span>
+                ${statusBadge}
+              </div>
+            </div>
+            <p style="font-size:12.5px;color:var(--text-secondary);margin-bottom:12px;">
+              Configurado exclusivamente para o <strong>Google Gemini Gratuito</strong> — <strong>não exige versão paga nem cartão de crédito</strong>. Escolha como prefere ler listas de presença em PDF ou foto (inclusive manuscritas):
+            </p>
+
+            <div class="ai-mode-tabs" role="tablist" aria-label="Modo de uso do Gemini Gratuito">
+              <button type="button" class="ai-mode-tab ${mode === 'api-free' ? 'active' : ''}" onclick="App.setGeminiSettingsMode('api-free')">
+                <strong>⚡ API Gratuita (Google AI Studio)</strong>
+                <span>Automático · sem cartão de crédito</span>
+              </button>
+              <button type="button" class="ai-mode-tab ${mode === 'web-free' ? 'active' : ''}" onclick="App.setGeminiSettingsMode('web-free')">
+                <strong>💬 Gemini Web Gratuito</strong>
+                <span>Sem chave API · usa gemini.google.com</span>
+              </button>
+            </div>
+
+            <form onsubmit="App.saveGeminiSettings(event)" class="form-grid" style="margin-top:12px;">
+              <input type="hidden" id="geminiModeInput" name="geminiMode" value="${mode}" />
+
+              <div id="geminiApiFreePanel" class="form-field full ${mode === 'api-free' ? '' : 'hidden'}" style="gap:10px;">
+                <details class="ai-free-guide">
+                  <summary>Como gerar sua chave gratuita do Gemini em 30 segundos (sem cartão)</summary>
+                  <ol>
+                    <li>Acesse <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" style="color:var(--brand-blue);font-weight:700;">Google AI Studio (aistudio.google.com/apikey) ↗</a> com qualquer conta Google/Gmail gratuita.</li>
+                    <li>Clique em <strong>"Criar chave de API"</strong> (<em>Create API key</em>) — não precisa ativar cobrança nem cadastrar cartão.</li>
+                    <li>Copie a chave que começa com <code>AIzaSy...</code>, cole abaixo e clique em <strong>Salvar</strong>.</li>
+                  </ol>
+                </details>
+
+                <div class="form-field full">
+                  <label>Chave Gratuita do Google AI Studio (API Key Free Tier)</label>
+                  <div style="display:flex;gap:6px;">
+                    <input id="geminiKeyInput" type="password" name="geminiApiKey" class="input-control" style="flex:1;" placeholder="AIzaSy... (chave gratuita do Google AI Studio)" value="${esc(set.geminiApiKey || '')}" autocomplete="off" />
+                    <button type="button" class="btn btn-sm btn-outline" onclick="const el=document.getElementById('geminiKeyInput');el.type=el.type==='password'?'text':'password';">Mostrar</button>
+                  </div>
+                </div>
+
+                <div class="form-field full">
+                  <label>Modelo Gemini Gratuito (Free Tier)</label>
+                  <select id="geminiModelSelect" name="geminiModel" class="select-control">
+                    ${freeModels.map(m => `<option value="${esc(m.id)}" ${currentModel === m.id ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}
+                  </select>
+                  <span style="font-size:11px;color:var(--text-muted);">
+                    Somente modelos disponíveis no plano gratuito. Se um modelo atingir o limite temporário gratuito, o sistema tenta automaticamente outro modelo gratuito compatível.
+                  </span>
+                </div>
+
+                <div class="form-field full" style="display:flex;flex-direction:row;gap:8px;flex-wrap:wrap;">
+                  <button type="submit" class="btn btn-primary">Salvar Gemini Gratuito</button>
+                  <button type="button" class="btn btn-outline" onclick="App.testGeminiSettings()">Testar Conexão Gratuita</button>
+                  <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="btn btn-outline">Gerar Chave Grátis ↗</a>
+                </div>
+              </div>
+
+              <div id="geminiWebFreePanel" class="form-field full ${mode === 'web-free' ? '' : 'hidden'}" style="gap:10px;">
+                <div class="ai-free-info-box">
+                  <strong>Como funciona o modo 100% gratuito sem chave API:</strong>
+                  <p>Ideal para quem não quer criar chave no Google AI Studio. Ao clicar em <strong>✨ PDF IA</strong> em Treinamentos, o WorkspaceNEPH gera o prompt pronto para você colar no <a href="https://gemini.google.com" target="_blank" rel="noopener noreferrer" style="color:var(--brand-blue);font-weight:700;">Gemini Gratuito (gemini.google.com) ↗</a> junto com a foto ou PDF da lista — depois é só colar a resposta aqui e revisar os participantes normalmente.</p>
+                </div>
+                <div class="form-field full" style="display:flex;flex-direction:row;gap:8px;flex-wrap:wrap;">
+                  <button type="submit" class="btn btn-primary">Usar Gemini Web Gratuito como Padrão</button>
+                  <button type="button" class="btn btn-outline" onclick="App.copyGeminiFreePrompt()">Copiar Prompt Pronto</button>
+                  <a href="https://gemini.google.com" target="_blank" rel="noopener noreferrer" class="btn btn-outline">Abrir gemini.google.com ↗</a>
+                </div>
+              </div>
+            </form>
+            <div id="geminiTestResult" style="margin-top:8px;font-size:12px;"></div>
+          </section>`;
+  }
+
   function renderConfiguracoesView() {
     const set = state.settings;
     return `
@@ -1579,58 +1684,54 @@ window.App = (function () {
         </section>
 
         <div style="display:flex;flex-direction:column;gap:16px;">
-          <section class="card" style="border:1.5px solid #BFDBFE;background:linear-gradient(180deg,#FFFFFF 0%,#F7FAFF 100%);">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;">
-              <h2 class="card-title">✨ Integração IA — Google Gemini (Leitura de PDF)</h2>
-              <span class="badge ${set.geminiApiKey ? 'badge-green' : 'badge-amber'}">${set.geminiApiKey ? '✓ Token configurado' : 'Token pendente'}</span>
+          ${renderGeminiFreeSettingsCard(set)}
+
+          <section class="card">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+              <h2 class="card-title">Logotipo Institucional (Logo)</h2>
+              <span class="badge ${set.logoDataUrl ? 'badge-blue' : 'badge-green'}">${set.logoDataUrl ? 'Logo personalizado' : 'Logo oficial ativo'}</span>
             </div>
             <p style="font-size:12.5px;color:var(--text-secondary);margin-bottom:12px;">
-              Configure o token da API do <strong>Google Gemini</strong> para ler listas de presença em PDF ou foto (mesmo manuscritas), preencher participantes automaticamente e solicitar revisão.
-              <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" style="color:var(--brand-blue);font-weight:700;">Gerar token gratuito no Google AI Studio ↗</a>
+              Envie o <strong>logotipo da instituição</strong> (PNG com fundo transparente ou JPG). Ele aparece no menu lateral do WorkspaceNEPH e no cabeçalho padrão dos PDFs quando não houver papel timbrado personalizado.
             </p>
-            <form onsubmit="App.saveGeminiSettings(event)" class="form-grid">
-              <div class="form-field full">
-                <label>Token da API Gemini (API Key)</label>
-                <div style="display:flex;gap:6px;">
-                  <input id="geminiKeyInput" type="password" name="geminiApiKey" class="input-control" style="flex:1;" placeholder="AIzaSy..." value="${esc(set.geminiApiKey || '')}" autocomplete="off" />
-                  <button type="button" class="btn btn-sm btn-outline" onclick="const el=document.getElementById('geminiKeyInput');el.type=el.type==='password'?'text':'password';">Mostrar</button>
-                </div>
+            <div style="border:1px solid var(--border-soft);border-radius:14px;padding:14px;text-align:center;margin-bottom:12px;background:#F8FAFD;">
+              <img src="${set.logoDataUrl || 'assets/logo-santa-casa.png'}" alt="Logotipo institucional" style="max-height:58px;max-width:100%;object-fit:contain;" />
+              <div style="font-size:11px;color:${set.logoDataUrl ? 'var(--brand-blue)' : '#166534'};font-weight:600;margin-top:6px;">
+                ${set.logoDataUrl ? '✓ Logotipo personalizado ativo no sistema e nos documentos padrão' : '✓ Usando logotipo oficial da Santa Casa de Fernandópolis'}
               </div>
-              <div class="form-field full">
-                <label>Modelo Gemini</label>
-                <select name="geminiModel" class="select-control">
-                  <option value="gemini-2.5-flash" ${(set.geminiModel || 'gemini-2.5-flash') === 'gemini-2.5-flash' ? 'selected' : ''}>gemini-2.5-flash (Recomendado — melhor leitura manuscrita)</option>
-                  <option value="gemini-2.0-flash" ${set.geminiModel === 'gemini-2.0-flash' ? 'selected' : ''}>gemini-2.0-flash (Rápido)</option>
-                </select>
-              </div>
-              <div class="form-field full" style="display:flex;flex-direction:row;gap:8px;flex-wrap:wrap;">
-                <button type="submit" class="btn btn-primary">Salvar Token Gemini</button>
-                <button type="button" class="btn btn-outline" onclick="App.testGeminiSettings()">Testar Conexão</button>
-              </div>
-            </form>
-            <div id="geminiTestResult" style="margin-top:8px;font-size:12px;"></div>
+            </div>
+            <div class="btn-row">
+              <label class="btn btn-outline" style="cursor:pointer;">
+                Enviar Logotipo
+                <input type="file" accept="image/*" style="display:none;" onchange="App.handleLogoUpload(event)" />
+              </label>
+              ${set.logoDataUrl ? `<button class="btn btn-danger-soft" onclick="App.clearLogo()">Restaurar Logo Padrão</button>` : ''}
+            </div>
           </section>
 
           <section class="card">
-            <h2 class="card-title" style="margin-bottom:8px;">Papel Timbrado Oficial (Logo / Cabeçalho)</h2>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+              <h2 class="card-title">Papel Timbrado Oficial (Documentos PDF)</h2>
+              <span class="badge ${set.letterheadDataUrl ? 'badge-green' : 'badge-gray'}">${set.letterheadDataUrl ? '✓ Timbrado ativo' : 'Padrão com logo'}</span>
+            </div>
             <p style="font-size:12.5px;color:var(--text-secondary);margin-bottom:12px;">
-              Envie a imagem do cabeçalho oficial da Santa Casa (PNG ou JPG). Ela aparecerá automaticamente no topo de todos os relatórios PDF, Listas de Presença e Certificados.
+              Envie a imagem do <strong>papel timbrado / cabeçalho oficial</strong> (PNG ou JPG) para relatórios, Listas de Presença e Certificados em PDF. Quando ativo, substitui o cabeçalho padrão com logo nos documentos impressos.
             </p>
             ${set.letterheadDataUrl
               ? `<div style="border:1px solid var(--border-soft);border-radius:14px;padding:12px;text-align:center;margin-bottom:12px;background:#F8FAFD;">
-                  <img src="${set.letterheadDataUrl}" alt="Logo institucional personalizado" style="max-height:70px;max-width:100%;object-fit:contain;" />
-                  <div style="font-size:11px;color:var(--text-muted);margin-top:6px;">Timbrado personalizado ativo</div>
+                  <img src="${set.letterheadDataUrl}" alt="Papel timbrado personalizado" style="max-height:110px;max-width:100%;object-fit:contain;" />
+                  <div style="font-size:11px;color:#166534;font-weight:600;margin-top:6px;">✓ Papel timbrado personalizado ativo nos PDFs e relatórios</div>
                 </div>`
-              : `<div style="border:1px solid var(--border-soft);border-radius:14px;padding:14px;text-align:center;margin-bottom:12px;background:#F8FAFD;">
-                  <img src="assets/logo-santa-casa.png" alt="Logo oficial Santa Casa Fernandópolis" style="max-height:54px;max-width:100%;object-fit:contain;" />
-                  <div style="font-size:11px;color:#166534;font-weight:600;margin-top:6px;">✓ Usando logotipo oficial da Santa Casa de Fernandópolis em todos os documentos</div>
+              : `<div style="border:1.5px dashed var(--border-soft);border-radius:14px;padding:16px;text-align:center;margin-bottom:12px;background:#FAFCFF;">
+                  <div style="font-size:12px;font-weight:700;color:var(--text-secondary);">Nenhum papel timbrado personalizado enviado</div>
+                  <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">Os documentos PDF usarão o cabeçalho institucional padrão com o Logotipo configurado acima.</div>
                 </div>`}
             <div class="btn-row">
               <label class="btn btn-outline" style="cursor:pointer;">
-                Enviar Imagem do Timbrado
+                Enviar Papel Timbrado
                 <input type="file" accept="image/*" style="display:none;" onchange="App.handleLetterheadUpload(event)" />
               </label>
-              ${set.letterheadDataUrl ? `<button class="btn btn-danger-soft" onclick="App.clearLetterhead()">Remover Imagem</button>` : ''}
+              ${set.letterheadDataUrl ? `<button class="btn btn-danger-soft" onclick="App.clearLetterhead()">Remover Papel Timbrado</button>` : ''}
             </div>
           </section>
 
@@ -1981,42 +2082,40 @@ window.App = (function () {
 
   let aiPdfDraft = null;
 
-  function openPdfImportModal(trainingId) {
+  function openPdfImportModal(trainingId, forcedTab) {
     const tr = trainingId ? state.trainings.find(t => t.id === trainingId) : null;
     const hasKey = Boolean((state.settings.geminiApiKey || '').trim());
+    const defaultTab = forcedTab || (state.settings.geminiMode === 'web-free' ? 'web-free' : 'api-free');
+    const activeModel = state.settings.geminiModel || (AI?.DEFAULT_FREE_MODEL || 'gemini-3.5-flash-lite');
     aiPdfDraft = {
       trainingId: tr ? tr.id : null,
       result: null,
       applyMetadata: !tr,
-      markRealized: true
+      markRealized: true,
+      modeTab: defaultTab
     };
 
     openModal(`
       <div class="modal-header">
         <div>
-          <h3 class="modal-title">✨ Importar Lista de Presença em PDF / Foto (IA Gemini)</h3>
+          <h3 class="modal-title">✨ Importar Lista de Presença em PDF / Foto (Gemini Gratuito)</h3>
           <div style="font-size:12px;color:var(--text-secondary);">
-            ${tr ? `Treinamento selecionado: <strong>${esc(tr.title)}</strong> (${Ind.formatDateBR(tr.date)})` : 'Envie o PDF ou foto da lista assinada para criar o treinamento e preencher os participantes automaticamente.'}
+            ${tr ? `Treinamento selecionado: <strong>${esc(tr.title)}</strong> (${Ind.formatDateBR(tr.date)})` : 'Envie o PDF ou foto da lista assinada para criar o treinamento e preencher os participantes automaticamente usando o Gemini Gratuito.'}
           </div>
         </div>
         <button class="modal-close" onclick="App.closeModal()">✕</button>
       </div>
 
-      ${!hasKey ? `
-        <div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:14px;padding:12px 14px;margin-bottom:14px;">
-          <div style="font-size:12.5px;font-weight:700;color:#92400E;margin-bottom:6px;">🔑 Configure seu Token do Google Gemini (salvo localmente)</div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <input id="inlineGeminiKey" type="password" class="input-control" style="flex:1;min-width:200px;" placeholder="Cole aqui seu token Gemini (AIzaSy...)" />
-            <button type="button" class="btn btn-sm btn-dark" onclick="App.saveInlineGeminiKey()">Salvar Token</button>
-          </div>
-          <div style="font-size:11px;color:#78350F;margin-top:5px;">
-            Ainda não tem? <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" style="color:var(--brand-blue);font-weight:700;">Crie gratuitamente no Google AI Studio ↗</a> (ou deixe vazio se o token já estiver configurado no servidor Vercel).
-          </div>
-        </div>` : `
-        <div style="display:flex;align-items:center;justify-content:space-between;background:#F0FDF4;border:1px solid #BBF7D0;border-radius:12px;padding:8px 12px;margin-bottom:14px;font-size:12px;color:#166534;">
-          <span><strong>✓ Google Gemini conectado</strong> (${esc(state.settings.geminiModel || 'gemini-2.5-flash')})</span>
-          <button type="button" class="btn btn-sm btn-outline" onclick="App.closeModal();App.navigate('configuracoes')">Alterar token</button>
-        </div>`}
+      <div class="ai-mode-tabs" style="margin-bottom:14px;" role="tablist" aria-label="Escolha o método gratuito do Gemini">
+        <button type="button" class="ai-mode-tab ${defaultTab === 'api-free' ? 'active' : ''}" onclick="App.switchPdfImportMode('api-free')">
+          <strong>⚡ Leitura Automática (API Gratuita)</strong>
+          <span>Usa sua chave gratuita do Google AI Studio</span>
+        </button>
+        <button type="button" class="ai-mode-tab ${defaultTab === 'web-free' ? 'active' : ''}" onclick="App.switchPdfImportMode('web-free')">
+          <strong>💬 Gemini Web Gratuito (Sem Chave)</strong>
+          <span>100% grátis usando gemini.google.com</span>
+        </button>
+      </div>
 
       ${!tr ? `
         <div class="form-field" style="margin-bottom:14px;">
@@ -2027,6 +2126,25 @@ window.App = (function () {
           </select>
         </div>` : ''}
 
+      <div id="pdfApiFreeSection" class="${defaultTab === 'api-free' ? '' : 'hidden'}">
+        ${!hasKey ? `
+          <div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:14px;padding:12px 14px;margin-bottom:14px;">
+            <div style="font-size:12.5px;font-weight:700;color:#92400E;margin-bottom:6px;">🔑 Configure sua Chave Gratuita do Google Gemini (sem cartão de crédito)</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <input id="inlineGeminiKey" type="password" class="input-control" style="flex:1;min-width:200px;" placeholder="Cole aqui sua chave gratuita do Google AI Studio (AIzaSy...)" />
+              <button type="button" class="btn btn-sm btn-dark" onclick="App.saveInlineGeminiKey()">Salvar Chave Grátis</button>
+            </div>
+            <div style="font-size:11px;color:#78350F;margin-top:6px;">
+              Não tem versão paga? Sem problema! <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" style="color:var(--brand-blue);font-weight:700;">Gere uma chave 100% gratuita no Google AI Studio ↗</a> ou clique na aba <strong>"Gemini Web Gratuito (Sem Chave)"</strong> acima.
+            </div>
+          </div>` : `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;background:#F0FDF4;border:1px solid #BBF7D0;border-radius:12px;padding:8px 12px;margin-bottom:14px;font-size:12px;color:#166534;">
+            <span><strong>✓ Gemini Gratuito (Free Tier) conectado</strong> · Modelo: <code>${esc(activeModel)}</code></span>
+            <button type="button" class="btn btn-sm btn-outline" onclick="App.closeModal();App.navigate('configuracoes')">Configurar</button>
+          </div>`}
+
+
+
       <label class="ai-dropzone" for="pdfAttendanceFileInput">
         <div class="ai-dropzone-icon">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 18v-6"/><path d="m9 15 3-3 3 3"/></svg>
@@ -2035,12 +2153,84 @@ window.App = (function () {
         <span style="font-size:12px;color:var(--text-secondary);">Aceita PDF (várias páginas), JPG ou PNG — listas impressas ou manuscritas (até 18 MB).</span>
         <input id="pdfAttendanceFileInput" type="file" accept=".pdf,application/pdf,image/*" style="display:none;" onchange="App.handlePdfFileSelected(event)" />
       </label>
+      </div>
+
+      <div id="pdfWebFreeSection" class="${defaultTab === 'web-free' ? '' : 'hidden'}">
+        <div class="ai-free-info-box" style="margin-bottom:12px;">
+          <strong>Use o Gemini Web Gratuito sem criar nenhuma chave API:</strong>
+          <ol style="margin:6px 0 0 18px;padding:0;font-size:12px;line-height:1.55;">
+            <li>Clique em <strong>Copiar Prompt Pronto</strong> abaixo e abra o <strong>gemini.google.com</strong> (conta Google gratuita).</li>
+            <li>Anexe o PDF ou foto da lista de presença no chat do Gemini, cole o prompt e envie.</li>
+            <li>Copie o texto JSON que o Gemini responder, cole na caixa abaixo e clique em <strong>Carregar para Revisão</strong>.</li>
+          </ol>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+            <button type="button" class="btn btn-sm btn-primary" onclick="App.copyGeminiFreePrompt()">1. Copiar Prompt Pronto</button>
+            <a href="https://gemini.google.com" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline">2. Abrir Gemini Gratuito ↗</a>
+          </div>
+        </div>
+        <div class="form-field" style="margin-bottom:10px;">
+          <label>3. Cole aqui a resposta do Gemini Gratuito (JSON):</label>
+          <textarea id="manualGeminiJsonInput" class="input-control" rows="6" placeholder='Cole aqui o bloco {"training": {...}, "participants": [...]} retornado pelo Gemini...'></textarea>
+        </div>
+        <div style="display:flex;justify-content:flex-end;">
+          <button type="button" class="btn btn-primary" onclick="App.processManualGeminiJson()">Carregar Participantes para Revisão →</button>
+        </div>
+      </div>
 
       <div id="aiPdfStatusArea"></div>
 
       <div class="modal-footer">
         <button type="button" class="btn btn-outline" onclick="App.closeModal()">Cancelar</button>
       </div>`, true);
+  }
+
+  function switchPdfImportMode(tab) {
+    if (!aiPdfDraft) return;
+    openPdfImportModal(aiPdfDraft.trainingId || null, tab === 'web-free' ? 'web-free' : 'api-free');
+  }
+
+  async function copyGeminiFreePrompt() {
+    const promptText = AI?.getPromptText ? AI.getPromptText() : '';
+    if (!promptText) return;
+    try {
+      await navigator.clipboard.writeText(promptText);
+      toast('Prompt copiado! Agora anexe a lista no gemini.google.com e cole o prompt.');
+    } catch (_) {
+      const ta = document.createElement('textarea');
+      ta.value = promptText;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      toast('Prompt copiado! Agora cole no gemini.google.com junto com a lista.');
+    }
+  }
+
+  function processManualGeminiJson() {
+    if (!aiPdfDraft) return;
+    const raw = (document.getElementById('manualGeminiJsonInput')?.value || '').trim();
+    const statusArea = document.getElementById('aiPdfStatusArea');
+    if (!raw) {
+      toast('Cole a resposta JSON retornada pelo Gemini antes de continuar.');
+      return;
+    }
+    try {
+      const extracted = AI.parseManualGeminiResponse(raw, state.employees, 'Lista via Gemini Web Gratuito');
+      aiPdfDraft.result = extracted;
+      renderPdfReviewStage();
+    } catch (err) {
+      if (statusArea) {
+        statusArea.innerHTML = `
+          <div class="ai-status-box" style="background:#FFF1F2;border-color:#FECDD3;color:#9F1239;margin-top:10px;">
+            <div>
+              <strong style="font-size:13px;">Não foi possível ler o JSON colado</strong>
+              <div style="font-size:12px;margin-top:3px;">${esc(err?.message || 'Verifique se copiou a resposta completa do Gemini.')}</div>
+            </div>
+          </div>`;
+      }
+    }
   }
 
   function setPdfTargetTraining(val) {
@@ -2052,11 +2242,12 @@ window.App = (function () {
   function saveInlineGeminiKey() {
     const inp = document.getElementById('inlineGeminiKey');
     const val = (inp?.value || '').trim();
-    if (!val) { toast('Cole um token válido do Gemini.'); return; }
+    if (!val) { toast('Cole uma chave gratuita válida do Gemini.'); return; }
     state.settings.geminiApiKey = val;
+    state.settings.geminiMode = 'api-free';
     saveState();
-    toast('Token Gemini salvo! Agora selecione o PDF.');
-    openPdfImportModal(aiPdfDraft?.trainingId || null);
+    toast('Chave gratuita do Gemini salva! Agora selecione o PDF.');
+    openPdfImportModal(aiPdfDraft?.trainingId || null, 'api-free');
   }
 
   async function handlePdfFileSelected(evt) {
@@ -2317,28 +2508,60 @@ window.App = (function () {
     render();
   }
 
+  function setGeminiSettingsMode(mode) {
+    const cleanMode = mode === 'web-free' ? 'web-free' : 'api-free';
+    const modeInput = document.getElementById('geminiModeInput');
+    const apiPanel = document.getElementById('geminiApiFreePanel');
+    const webPanel = document.getElementById('geminiWebFreePanel');
+    if (modeInput) modeInput.value = cleanMode;
+    if (apiPanel) apiPanel.classList.toggle('hidden', cleanMode !== 'api-free');
+    if (webPanel) webPanel.classList.toggle('hidden', cleanMode !== 'web-free');
+    document.querySelectorAll('.ai-mode-tabs .ai-mode-tab').forEach((btn, idx) => {
+      btn.classList.toggle('active', (idx === 0 && cleanMode === 'api-free') || (idx === 1 && cleanMode === 'web-free'));
+    });
+  }
+
   function saveGeminiSettings(evt) {
     evt.preventDefault();
     const fd = new FormData(evt.target);
-    state.settings.geminiApiKey = String(fd.get('geminiApiKey') || '').trim();
-    state.settings.geminiModel = String(fd.get('geminiModel') || 'gemini-2.5-flash');
+    const mode = String(fd.get('geminiMode') || 'api-free') === 'web-free' ? 'web-free' : 'api-free';
+    state.settings.geminiMode = mode;
+    if (fd.has('geminiApiKey')) {
+      state.settings.geminiApiKey = String(fd.get('geminiApiKey') || '').trim();
+    }
+    if (fd.has('geminiModel')) {
+      state.settings.geminiModel = String(fd.get('geminiModel') || (AI?.DEFAULT_FREE_MODEL || 'gemini-3.5-flash-lite'));
+    }
     saveState();
-    toast('Configuração do Google Gemini salva!');
+    toast(mode === 'web-free'
+      ? 'Modo Gemini Web Gratuito salvo como padrão!'
+      : 'Configuração do Google Gemini Gratuito salva!');
     render();
   }
 
   async function testGeminiSettings() {
     const out = document.getElementById('geminiTestResult');
     const keyInput = document.getElementById('geminiKeyInput');
+    const modelSelect = document.getElementById('geminiModelSelect');
     const key = (keyInput?.value || state.settings.geminiApiKey || '').trim();
-    const model = state.settings.geminiModel || 'gemini-2.5-flash';
-    if (out) out.innerHTML = '<span style="color:var(--text-secondary);">Testando conexão com Google Gemini...</span>';
+    const model = modelSelect?.value || state.settings.geminiModel || (AI?.DEFAULT_FREE_MODEL || 'gemini-3.5-flash-lite');
+    if (out) out.innerHTML = '<span style="color:var(--text-secondary);">Testando conexão com Google Gemini Gratuito (Free Tier)...</span>';
     try {
-      await AI.testGeminiToken(key, model);
-      if (out) out.innerHTML = '<span style="color:#166534;font-weight:700;">✓ Conexão validada com sucesso! Pronto para ler listas de presença em PDF.</span>';
-      toast('Token Gemini validado com sucesso!');
+      const res = await AI.testGeminiToken(key, model);
+      const used = res?.modelUsed || model;
+      if (used && state.settings.geminiModel !== used) {
+        state.settings.geminiModel = used;
+        saveState();
+        if (modelSelect && Array.from(modelSelect.options).some(o => o.value === used)) {
+          modelSelect.value = used;
+        }
+      }
+      if (out) {
+        out.innerHTML = `<span style="color:#166534;font-weight:700;">✓ Conexão gratuita validada com sucesso! Modelo ativo: <code>${esc(used)}</code>. Pronto para ler listas em PDF.</span>`;
+      }
+      toast(`Gemini Gratuito validado (${used})!`);
     } catch (err) {
-      if (out) out.innerHTML = `<span style="color:#9F1239;font-weight:700;">✕ Falha: ${esc(err?.message || 'Token inválido')}</span>`;
+      if (out) out.innerHTML = `<span style="color:#9F1239;font-weight:700;">✕ Falha: ${esc(err?.message || 'Chave inválida')}</span>`;
     }
   }
 
@@ -2931,6 +3154,28 @@ window.App = (function () {
     render();
   }
 
+  function handleLogoUpload(evt) {
+    const file = evt.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      state.settings.logoDataUrl = e.target.result;
+      saveState();
+      syncHeaderProfile();
+      toast('Logotipo institucional atualizado!');
+      render();
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function clearLogo() {
+    state.settings.logoDataUrl = '';
+    saveState();
+    syncHeaderProfile();
+    toast('Logotipo padrão da Santa Casa restaurado.');
+    render();
+  }
+
   function handleLetterheadUpload(evt) {
     const file = evt.target.files?.[0];
     if (!file) return;
@@ -2947,7 +3192,7 @@ window.App = (function () {
   function clearLetterhead() {
     state.settings.letterheadDataUrl = '';
     saveState();
-    toast('Cabeçalho padrão restaurado.');
+    toast('Papel timbrado removido. Usando cabeçalho padrão com logotipo.');
     render();
   }
 
@@ -3000,7 +3245,11 @@ window.App = (function () {
   function restoreDemoData() {
     if (!confirm('Deseja restaurar os dados de demonstração do NEPH?')) return;
     const fresh = window.createSeedState();
+    fresh.settings.logoDataUrl = state.settings.logoDataUrl || '';
     fresh.settings.letterheadDataUrl = state.settings.letterheadDataUrl || '';
+    fresh.settings.geminiMode = state.settings.geminiMode || 'api-free';
+    fresh.settings.geminiApiKey = state.settings.geminiApiKey || '';
+    fresh.settings.geminiModel = state.settings.geminiModel || (AI?.DEFAULT_FREE_MODEL || 'gemini-3.5-flash-lite');
     saveState(fresh);
     syncHeaderProfile();
     toast('Dados de demonstração restaurados!');
@@ -3101,6 +3350,9 @@ window.App = (function () {
     filterAttendanceList,
     saveAttendance,
     openPdfImportModal,
+    switchPdfImportMode,
+    copyGeminiFreePrompt,
+    processManualGeminiJson,
     setPdfTargetTraining,
     saveInlineGeminiKey,
     handlePdfFileSelected,
@@ -3108,6 +3360,7 @@ window.App = (function () {
     updatePdfRowField,
     addManualPdfRow,
     confirmPdfReviewAndApply,
+    setGeminiSettingsMode,
     saveGeminiSettings,
     testGeminiSettings,
     openCertificateModal,
@@ -3131,6 +3384,8 @@ window.App = (function () {
     openActionPlanModal,
     saveActionPlan,
     saveSettings,
+    handleLogoUpload,
+    clearLogo,
     handleLetterheadUpload,
     clearLetterhead,
     exportBackupJSON,

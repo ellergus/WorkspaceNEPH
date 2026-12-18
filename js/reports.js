@@ -22,15 +22,15 @@ window.NEPHReports = (function () {
     if (settings.letterheadDataUrl) {
       return `
         <div class="lh-custom-wrap">
-          <img src="${settings.letterheadDataUrl}" alt="Papel Timbrado" class="lh-custom-img" />
+          <img src="${settings.letterheadDataUrl}" alt="Papel Timbrado Oficial" class="lh-custom-img" />
         </div>`;
     }
-    const logoUrl = getOfficialLogoUrl();
+    const logoUrl = settings.logoDataUrl || getOfficialLogoUrl();
     return `
       <div class="lh-header">
         <div class="lh-line"></div>
         <div class="lh-brand">
-          <img src="${logoUrl}" alt="Santa Casa Fernandópolis" class="lh-official-logo" />
+          <img src="${logoUrl}" alt="${esc(settings.institutionShort || 'Santa Casa Fernandópolis')}" class="lh-official-logo" />
         </div>
         <div class="lh-line"></div>
       </div>`;
@@ -131,7 +131,7 @@ window.NEPHReports = (function () {
       font-weight: 600;
     }
     .lh-custom-wrap { text-align: center; margin-bottom: 16px; }
-    .lh-custom-img { max-height: 82px; max-width: 100%; object-fit: contain; }
+    .lh-custom-img { max-height: 115px; max-width: 100%; object-fit: contain; }
     h1.doc-title {
       text-align: center;
       font-size: 14.5px;

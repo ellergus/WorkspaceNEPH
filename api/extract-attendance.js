@@ -70,19 +70,44 @@ export default async function handler(req, res) {
 
     if (!apiKey) {
       return res.status(400).json({
-        error: 'Token do Google Gemini não configurado. Informe sua chave em Configurações → Integração IA (Gemini) ou na variável GEMINI_API_KEY no Vercel.'
+        error: 'Chave gratuita do Google Gemini não configurada. Informe sua chave gratuita em Configurações → Integração IA — Google Gemini Gratuito (sem cartão) ou use a aba Gemini Web Gratuito.'
       });
     }
     if (!base64Data || !mimeType) {
       return res.status(400).json({ error: 'Arquivo PDF ou imagem não enviado.' });
     }
 
-    const models = [preferredModel || 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash']
-      .filter((v, i, a) => v && a.indexOf(v) === i);
+    const deprecatedModels = new Set([
+      'gemini-1.5-flash',
+      'gemini-1.5-pro',
+      'gemini-2.0-flash',
+      'gemini-2.0-flash-lite',
+      'gemini-2.5-flash',
+      'gemini-2.5-flash-lite',
+      'gemini-2.5-pro'
+    ]);
+    const cleanPreferred = preferredModel && !deprecatedModels.has(preferredModel)
+      ? preferredModel
+      : 'gemini-3.5-flash-lite';
 
-    let lastError = 'Não foi possível contactar a API do Gemini.';
+    const queue = [
+      cleanPreferred,
+      'gemini-3.5-flash-lite',
+      'gemini-flash-lite-latest',
+      'gemini-flash-latest',
+      'gemini-3.1-flash-lite'
+    ].filter((v, i, a) => v && a.indexOf(v) === i);
 
-    for (const model of models) {
+    const tried = new Set();
+    let discovered = false;
+    let lastStatus = 502;
+    let lastError = 'Não foi possível contactar a API gratuita do Gemini.';
+
+    while (queue.length > 0) {
+      const model = queue.shift();
+      if (!model || tried.has(model)) continue;
+      tried.add(model);
+
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
       const response = await fetch(endpoint, {
         method: 'POST',
@@ -108,12 +133,42 @@ export default async function handler(req, res) {
         })
       });
 
-      const payload = await response.json();
+      const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
+        lastStatus = response.status;
         lastError = payload?.error?.message || `Erro HTTP ${response.status} no modelo ${model}`;
-        // If invalid key, fail fast
-        if (response.status === 400 || response.status === 401 || response.status === 403) {
-          if (/api key|permission|unauthenticated/i.test(lastError)) break;
+        // If invalid key (not a model error), fail fast
+        const isModelErr = /model|no longer available|not found|deprecated/i.test(lastError);
+        if (!isModelErr && (response.status === 400 || response.status === 401 || response.status === 403)) {
+          if (/api key|api_key_invalid|permission denied|unauthenticated/i.test(lastError)) break;
+        }
+        const suggestedMatch = String(lastError).match(/use\s+models\/(gemini-[a-z0-9.\-]+)/i);
+        const suggestedModel = suggestedMatch ? suggestedMatch[1].replace(/[.\-,;:]+$/, '') : null;
+        if (suggestedModel && !tried.has(suggestedModel)) {
+          queue.unshift(suggestedModel);
+        }
+        if (queue.length === 0 && !discovered) {
+          discovered = true;
+          try {
+            const listRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+            if (listRes.ok) {
+              const listJson = await listRes.json().catch(() => ({}));
+              const extras = (listJson?.models || [])
+                .filter(m =>
+                  Array.isArray(m.supportedGenerationMethods) &&
+                  m.supportedGenerationMethods.includes('generateContent') &&
+                  /gemini/i.test(m.name || '') &&
+                  /flash/i.test(m.name || '') &&
+                  !/audio|tts|image-generation|robotics|computer-use|exp-image/i.test(m.name || '')
+                )
+                .map(m => String(m.name).replace(/^models\//, ''))
+                .filter(id => !deprecatedModels.has(id))
+                .slice(0, 6);
+              extras.forEach(m => { if (!tried.has(m)) queue.push(m); });
+            }
+          } catch (_) {
+            // ignore discovery failure
+          }
         }
         continue;
       }
@@ -125,6 +180,12 @@ export default async function handler(req, res) {
         ok: true,
         modelUsed: model,
         data: parsed
+      });
+    }
+
+    if (lastStatus === 429 || /quota|resource_exhausted|rate limit/i.test(lastError)) {
+      return res.status(429).json({
+        error: 'Limite temporário do plano gratuito (Free Tier) do Gemini atingido. Aguarde ~1 minuto, troque para o modelo Flash-Lite ou use a aba "Gemini Web Gratuito".'
       });
     }
 
