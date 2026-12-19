@@ -54,6 +54,7 @@ window.App = (function () {
           const defaultModel = AI?.DEFAULT_FREE_MODEL || 'gemini-3.5-flash-lite';
           if (parsed.settings.logoDataUrl === undefined) parsed.settings.logoDataUrl = '';
           if (parsed.settings.letterheadDataUrl === undefined) parsed.settings.letterheadDataUrl = '';
+          if (!parsed.settings.letterheadLayout) parsed.settings.letterheadLayout = 'auto';
           if (parsed.settings.geminiApiKey === undefined) parsed.settings.geminiApiKey = '';
           if (!parsed.settings.geminiMode || !['api-free', 'web-free'].includes(parsed.settings.geminiMode)) {
             parsed.settings.geminiMode = 'api-free';
@@ -76,8 +77,10 @@ window.App = (function () {
     if (nextState) state = nextState;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      return true;
     } catch (e) {
-      toast('Atenção: limite de armazenamento local atingido. Exporte um backup JSON.');
+      toast('Atenção: limite de armazenamento local atingido. Tente uma imagem menor ou exporte um backup JSON.');
+      return false;
     }
   }
 
@@ -1692,12 +1695,12 @@ window.App = (function () {
               <span class="badge ${set.logoDataUrl ? 'badge-blue' : 'badge-green'}">${set.logoDataUrl ? 'Logo personalizado' : 'Logo oficial ativo'}</span>
             </div>
             <p style="font-size:12.5px;color:var(--text-secondary);margin-bottom:12px;">
-              Envie o <strong>logotipo da instituição</strong> (PNG com fundo transparente ou JPG). Ele aparece no menu lateral do WorkspaceNEPH e no cabeçalho padrão dos PDFs quando não houver papel timbrado personalizado.
+              Envie o <strong>logotipo da instituição</strong> (PNG ou JPG). Ele é usado no menu lateral do WorkspaceNEPH e em <strong>Certificados</strong> (não é aplicado sobre o Papel Timbrado, pois o timbrado já possui sua própria identidade).
             </p>
             <div style="border:1px solid var(--border-soft);border-radius:14px;padding:14px;text-align:center;margin-bottom:12px;background:#F8FAFD;">
               <img src="${set.logoDataUrl || 'assets/logo-santa-casa.png'}" alt="Logotipo institucional" style="max-height:58px;max-width:100%;object-fit:contain;" />
               <div style="font-size:11px;color:${set.logoDataUrl ? 'var(--brand-blue)' : '#166534'};font-weight:600;margin-top:6px;">
-                ${set.logoDataUrl ? '✓ Logotipo personalizado ativo no sistema e nos documentos padrão' : '✓ Usando logotipo oficial da Santa Casa de Fernandópolis'}
+                ${set.logoDataUrl ? '✓ Logotipo personalizado ativo no menu lateral e nos Certificados' : '✓ Usando logotipo oficial da Santa Casa no menu lateral e nos Certificados'}
               </div>
             </div>
             <div class="btn-row">
@@ -1711,27 +1714,37 @@ window.App = (function () {
 
           <section class="card">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-              <h2 class="card-title">Papel Timbrado Oficial (Documentos PDF)</h2>
-              <span class="badge ${set.letterheadDataUrl ? 'badge-green' : 'badge-gray'}">${set.letterheadDataUrl ? '✓ Timbrado ativo' : 'Padrão com logo'}</span>
+              <h2 class="card-title">Papel Timbrado Oficial (Relatórios e Listas PDF)</h2>
+              <span class="badge ${set.letterheadDataUrl ? 'badge-green' : 'badge-gray'}">${set.letterheadDataUrl ? '✓ Timbrado ativo' : 'Timbrado padrão'}</span>
             </div>
             <p style="font-size:12.5px;color:var(--text-secondary);margin-bottom:12px;">
-              Envie a imagem do <strong>papel timbrado / cabeçalho oficial</strong> (PNG ou JPG) para relatórios, Listas de Presença e Certificados em PDF. Quando ativo, substitui o cabeçalho padrão com logo nos documentos impressos.
+              Envie a imagem do seu <strong>papel timbrado oficial</strong> em <strong>PNG ou JPG</strong> (pode ser a <strong>folha inteira A4</strong> ou apenas a <strong>faixa de cabeçalho</strong>). Ele será usado nos relatórios, listas de presença, atas e planos de ação sem sobrepor o logotipo acima.
             </p>
             ${set.letterheadDataUrl
               ? `<div style="border:1px solid var(--border-soft);border-radius:14px;padding:12px;text-align:center;margin-bottom:12px;background:#F8FAFD;">
-                  <img src="${set.letterheadDataUrl}" alt="Papel timbrado personalizado" style="max-height:110px;max-width:100%;object-fit:contain;" />
-                  <div style="font-size:11px;color:#166534;font-weight:600;margin-top:6px;">✓ Papel timbrado personalizado ativo nos PDFs e relatórios</div>
+                  <img src="${set.letterheadDataUrl}" alt="Papel timbrado personalizado" style="max-height:${set.letterheadLayout === 'page' ? '185px' : '115px'};max-width:100%;object-fit:contain;border-radius:6px;box-shadow:0 2px 8px rgba(15,23,42,0.08);" />
+                  <div style="font-size:11px;color:#166534;font-weight:600;margin-top:8px;">
+                    ✓ Papel timbrado ativo (${set.letterheadLayout === 'page' ? 'Folha inteira A4 — fundo do documento' : 'Faixa de cabeçalho — topo do documento'})
+                  </div>
+                </div>
+                <div class="form-field" style="margin-bottom:12px;">
+                  <label>Modo de aplicação do papel timbrado no PDF</label>
+                  <select class="select-control" onchange="App.setLetterheadLayout(this.value)">
+                    <option value="page" ${set.letterheadLayout === 'page' ? 'selected' : ''}>Folha inteira A4 (imagem completa com cabeçalho/rodapé no fundo)</option>
+                    <option value="header" ${set.letterheadLayout !== 'page' ? 'selected' : ''}>Faixa de cabeçalho (imagem apenas no topo da folha)</option>
+                  </select>
                 </div>`
               : `<div style="border:1.5px dashed var(--border-soft);border-radius:14px;padding:16px;text-align:center;margin-bottom:12px;background:#FAFCFF;">
                   <div style="font-size:12px;font-weight:700;color:var(--text-secondary);">Nenhum papel timbrado personalizado enviado</div>
-                  <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">Os documentos PDF usarão o cabeçalho institucional padrão com o Logotipo configurado acima.</div>
+                  <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">Aceita imagem PNG ou JPG (folha inteira A4 ou faixa de cabeçalho).</div>
                 </div>`}
             <div class="btn-row">
               <label class="btn btn-outline" style="cursor:pointer;">
                 Enviar Papel Timbrado
-                <input type="file" accept="image/*" style="display:none;" onchange="App.handleLetterheadUpload(event)" />
+                <input type="file" accept="image/png,image/jpeg,image/webp,image/*" style="display:none;" onchange="App.handleLetterheadUpload(event)" />
               </label>
-              ${set.letterheadDataUrl ? `<button class="btn btn-danger-soft" onclick="App.clearLetterhead()">Remover Papel Timbrado</button>` : ''}
+              ${set.letterheadDataUrl ? `<button type="button" class="btn btn-primary" onclick="App.previewLetterhead()">Testar no PDF</button>` : ''}
+              ${set.letterheadDataUrl ? `<button type="button" class="btn btn-danger-soft" onclick="App.clearLetterhead()">Remover Timbrado</button>` : ''}
             </div>
           </section>
 
@@ -3154,18 +3167,87 @@ window.App = (function () {
     render();
   }
 
-  function handleLogoUpload(evt) {
+  function readImageForStorage(file, opts) {
+    const options = opts || {};
+    const maxDim = options.maxDim || 1500;
+    const preserveAlpha = Boolean(options.preserveAlpha);
+    const quality = options.quality || 0.88;
+
+    return new Promise((resolve, reject) => {
+      if (!file) {
+        reject(new Error('Nenhum arquivo selecionado.'));
+        return;
+      }
+      const isImage = (file.type && file.type.startsWith('image/')) || /\.(png|jpe?g|webp|gif|svg)$/i.test(file.name || '');
+      if (!isImage) {
+        reject(new Error('Envie uma imagem PNG ou JPG. Arquivos PDF/Word precisam ser convertidos em imagem (PNG/JPG) primeiro.'));
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Não foi possível ler o arquivo de imagem.'));
+      reader.onload = (e) => {
+        const rawDataUrl = String(e.target?.result || '');
+        const img = new Image();
+        img.onerror = () => reject(new Error('Imagem inválida ou formato não suportado pelo navegador. Use PNG ou JPG.'));
+        img.onload = () => {
+          const origW = img.naturalWidth || img.width || 1;
+          const origH = img.naturalHeight || img.height || 1;
+          const isFullPage = (origH / origW) >= 0.85;
+
+          // Keep small images as-is if already lightweight (< 350 KB)
+          if (rawDataUrl.length < 480000 && Math.max(origW, origH) <= maxDim) {
+            resolve({ dataUrl: rawDataUrl, width: origW, height: origH, isFullPage });
+            return;
+          }
+
+          try {
+            const scale = Math.min(1, maxDim / Math.max(origW, origH));
+            const targetW = Math.max(1, Math.round(origW * scale));
+            const targetH = Math.max(1, Math.round(origH * scale));
+            const canvas = document.createElement('canvas');
+            canvas.width = targetW;
+            canvas.height = targetH;
+            const ctx = canvas.getContext('2d');
+            if (!preserveAlpha) {
+              ctx.fillStyle = '#FFFFFF';
+              ctx.fillRect(0, 0, targetW, targetH);
+            }
+            ctx.drawImage(img, 0, 0, targetW, targetH);
+            const outMime = preserveAlpha ? 'image/png' : 'image/jpeg';
+            const optimized = preserveAlpha
+              ? canvas.toDataURL('image/png')
+              : canvas.toDataURL(outMime, quality);
+            resolve({ dataUrl: optimized, width: targetW, height: targetH, isFullPage });
+          } catch (_) {
+            resolve({ dataUrl: rawDataUrl, width: origW, height: origH, isFullPage });
+          }
+        };
+        img.src = rawDataUrl;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function handleLogoUpload(evt) {
     const file = evt.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      state.settings.logoDataUrl = e.target.result;
-      saveState();
+    try {
+      const prev = state.settings.logoDataUrl;
+      const result = await readImageForStorage(file, { maxDim: 700, preserveAlpha: true });
+      state.settings.logoDataUrl = result.dataUrl;
+      if (!saveState()) {
+        state.settings.logoDataUrl = prev;
+        return;
+      }
       syncHeaderProfile();
-      toast('Logotipo institucional atualizado!');
+      toast('Logotipo atualizado (menu lateral e Certificados)!');
       render();
-    };
-    reader.readAsDataURL(file);
+    } catch (err) {
+      toast(err?.message || 'Erro ao carregar logotipo.');
+    } finally {
+      if (evt.target) evt.target.value = '';
+    }
   }
 
   function clearLogo() {
@@ -3176,23 +3258,49 @@ window.App = (function () {
     render();
   }
 
-  function handleLetterheadUpload(evt) {
+  async function handleLetterheadUpload(evt) {
     const file = evt.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      state.settings.letterheadDataUrl = e.target.result;
-      saveState();
-      toast('Papel timbrado atualizado!');
+    try {
+      const prevUrl = state.settings.letterheadDataUrl;
+      const prevLayout = state.settings.letterheadLayout;
+      const result = await readImageForStorage(file, { maxDim: 1600, preserveAlpha: false, quality: 0.88 });
+      state.settings.letterheadDataUrl = result.dataUrl;
+      state.settings.letterheadLayout = result.isFullPage ? 'page' : 'header';
+      if (!saveState()) {
+        state.settings.letterheadDataUrl = prevUrl;
+        state.settings.letterheadLayout = prevLayout;
+        return;
+      }
+      toast(result.isFullPage
+        ? 'Papel timbrado salvo (modo Folha Inteira A4 detectado)!'
+        : 'Papel timbrado salvo (modo Faixa de Cabeçalho detectado)!');
       render();
-    };
-    reader.readAsDataURL(file);
+    } catch (err) {
+      toast(err?.message || 'Erro ao carregar papel timbrado.');
+    } finally {
+      if (evt.target) evt.target.value = '';
+    }
+  }
+
+  function setLetterheadLayout(layout) {
+    state.settings.letterheadLayout = layout === 'page' ? 'page' : 'header';
+    saveState();
+    toast(state.settings.letterheadLayout === 'page'
+      ? 'Timbrado configurado como Folha Inteira A4.'
+      : 'Timbrado configurado como Faixa de Cabeçalho.');
+    render();
+  }
+
+  function previewLetterhead() {
+    Rep.printLetterheadPreview(state);
   }
 
   function clearLetterhead() {
     state.settings.letterheadDataUrl = '';
+    state.settings.letterheadLayout = 'auto';
     saveState();
-    toast('Papel timbrado removido. Usando cabeçalho padrão com logotipo.');
+    toast('Papel timbrado removido.');
     render();
   }
 
@@ -3247,6 +3355,7 @@ window.App = (function () {
     const fresh = window.createSeedState();
     fresh.settings.logoDataUrl = state.settings.logoDataUrl || '';
     fresh.settings.letterheadDataUrl = state.settings.letterheadDataUrl || '';
+    fresh.settings.letterheadLayout = state.settings.letterheadLayout || 'auto';
     fresh.settings.geminiMode = state.settings.geminiMode || 'api-free';
     fresh.settings.geminiApiKey = state.settings.geminiApiKey || '';
     fresh.settings.geminiModel = state.settings.geminiModel || (AI?.DEFAULT_FREE_MODEL || 'gemini-3.5-flash-lite');
@@ -3387,6 +3496,8 @@ window.App = (function () {
     handleLogoUpload,
     clearLogo,
     handleLetterheadUpload,
+    setLetterheadLayout,
+    previewLetterhead,
     clearLetterhead,
     exportBackupJSON,
     importBackupJSON,

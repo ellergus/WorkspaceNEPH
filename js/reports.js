@@ -18,14 +18,21 @@ window.NEPHReports = (function () {
     }
   }
 
+  function getCertificateLogoUrl(settings) {
+    return (settings && settings.logoDataUrl) ? settings.logoDataUrl : getOfficialLogoUrl();
+  }
+
   function defaultLetterheadSVG(settings) {
     if (settings.letterheadDataUrl) {
+      if (settings.letterheadLayout === 'page') {
+        return '';
+      }
       return `
         <div class="lh-custom-wrap">
           <img src="${settings.letterheadDataUrl}" alt="Papel Timbrado Oficial" class="lh-custom-img" />
         </div>`;
     }
-    const logoUrl = settings.logoDataUrl || getOfficialLogoUrl();
+    const logoUrl = getOfficialLogoUrl();
     return `
       <div class="lh-header">
         <div class="lh-line"></div>
@@ -44,15 +51,25 @@ window.NEPHReports = (function () {
       </div>`;
   }
 
-  function openPrintPreview(title, bodyHTML, settings) {
+  function openPrintPreview(title, bodyHTML, settings, options) {
+    const opts = options || {};
+    const useLetterhead = opts.useLetterhead !== false;
+    const hasLetterhead = useLetterhead && Boolean(settings && settings.letterheadDataUrl);
+    const isFullPageLetterhead = hasLetterhead && settings.letterheadLayout === 'page';
+    const pageBgHTML = isFullPageLetterhead
+      ? `<img src="${settings.letterheadDataUrl}" alt="Papel Timbrado Oficial" class="lh-page-bg" />`
+      : '';
+    const headerBlock = useLetterhead ? defaultLetterheadSVG(settings) : '';
+    const footerBlock = (useLetterhead && !isFullPageLetterhead) ? footerHTML(settings) : '';
+
     const html = `<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
   <title>${esc(title)}</title>
   <style>
-    @page { size: A4; margin: 14mm 14mm 16mm 14mm; }
-    * { box-sizing: border-box; }
+    @page { size: A4; margin: ${isFullPageLetterhead ? '0' : '14mm 14mm 16mm 14mm'}; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     body {
       font-family: 'Segoe UI', Arial, sans-serif;
       color: #1e293b;
@@ -63,12 +80,28 @@ window.NEPHReports = (function () {
       line-height: 1.45;
     }
     .sheet {
+      position: relative;
       max-width: 820px;
       margin: 0 auto;
       background: #fff;
-      padding: 28px 34px 36px;
+      padding: ${isFullPageLetterhead ? '138px 46px 86px' : '28px 34px 36px'};
+      min-height: ${isFullPageLetterhead ? '1120px' : 'auto'};
       border-radius: 10px;
       box-shadow: 0 8px 30px rgba(15, 23, 42, 0.08);
+      overflow: hidden;
+    }
+    .lh-page-bg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: fill;
+      z-index: 0;
+      pointer-events: none;
+    }
+    .sheet-content {
+      position: relative;
+      z-index: 1;
     }
     .print-toolbar {
       max-width: 820px;
@@ -130,8 +163,8 @@ window.NEPHReports = (function () {
       color: #64748b;
       font-weight: 600;
     }
-    .lh-custom-wrap { text-align: center; margin-bottom: 16px; }
-    .lh-custom-img { max-height: 115px; max-width: 100%; object-fit: contain; }
+    .lh-custom-wrap { text-align: center; margin-bottom: 16px; width: 100%; }
+    .lh-custom-img { width: 100%; max-height: 170px; object-fit: contain; display: block; margin: 0 auto; }
     h1.doc-title {
       text-align: center;
       font-size: 14.5px;
@@ -240,12 +273,19 @@ window.NEPHReports = (function () {
       border-radius: 12px;
       background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
     }
+    .cert-logo {
+      max-height: 76px;
+      max-width: 240px;
+      object-fit: contain;
+      display: block;
+      margin: 0 auto 14px;
+    }
     .cert-title {
       font-size: 28px;
       font-weight: 800;
       letter-spacing: 0.14em;
       color: #0f172a;
-      margin: 18px 0 6px;
+      margin: 14px 0 6px;
     }
     .cert-name {
       font-size: 22px;
@@ -259,22 +299,38 @@ window.NEPHReports = (function () {
     @media print {
       body { background: #fff; padding: 0; }
       .print-toolbar { display: none !important; }
-      .sheet { box-shadow: none; padding: 0; max-width: 100%; }
+      .sheet {
+        box-shadow: none;
+        border-radius: 0;
+        padding: ${isFullPageLetterhead ? '36mm 14mm 22mm 14mm' : '0'};
+        min-height: auto;
+        max-width: 100%;
+        overflow: visible;
+      }
+      .lh-page-bg {
+        position: fixed;
+        inset: 0;
+        width: 100vw;
+        height: 100vh;
+      }
     }
   </style>
 </head>
 <body>
   <div class="print-toolbar">
-    <span style="font-size:13px;font-weight:600;color:#334155;">Pré-visualização Oficial · Papel Timbrado</span>
+    <span style="font-size:13px;font-weight:600;color:#334155;">Pré-visualização Oficial · ${useLetterhead ? 'Papel Timbrado' : 'Certificado'}</span>
     <div style="display:flex;gap:8px;">
       <button class="print-btn secondary" onclick="window.close()">Fechar</button>
       <button class="print-btn" onclick="window.print()">Imprimir / Salvar em PDF</button>
     </div>
   </div>
   <div class="sheet">
-    ${defaultLetterheadSVG(settings)}
-    ${bodyHTML}
-    ${footerHTML(settings)}
+    ${pageBgHTML}
+    <div class="sheet-content">
+      ${headerBlock}
+      ${bodyHTML}
+      ${footerBlock}
+    </div>
   </div>
 </body>
 </html>`;
@@ -508,8 +564,10 @@ window.NEPHReports = (function () {
     const set = state.settings;
     const dur = Number(training.durationHours) || 1;
     const durText = dur < 1 ? `${Math.round(dur * 60)} minutos` : `${window.NEPHIndicators.formatNumberBR(dur, dur % 1 === 0 ? 0 : 2)} hora(s)`;
+    const certLogoUrl = getCertificateLogoUrl(set);
     const body = `
       <div class="cert-frame">
+        <img src="${certLogoUrl}" alt="${esc(set.institutionShort || set.institutionName)}" class="cert-logo" />
         <div style="font-size:12px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:0.08em;">
           ${esc(set.institutionName)}
         </div>
@@ -534,7 +592,7 @@ window.NEPHReports = (function () {
           </div>
         </div>
       </div>`;
-    openPrintPreview(`Certificado - ${participantName || training.title}`, body, set);
+    openPrintPreview(`Certificado - ${participantName || training.title}`, body, set, { useLetterhead: false });
   }
 
   function printBebeBordoReport(state, survey) {
@@ -819,6 +877,31 @@ window.NEPHReports = (function () {
     openPrintPreview('Plano de Ação Anual - NEPH', body, set);
   }
 
+  function printLetterheadPreview(state) {
+    const set = state.settings;
+    const body = `
+      <h1 class="doc-title">PRÉ-VISUALIZAÇÃO DO PAPEL TIMBRADO</h1>
+      <div class="doc-subtitle">${esc(set.institutionName)} · ${esc(set.department)}</div>
+      <p class="lead">
+        Este documento de teste demonstra como o seu <strong>Papel Timbrado Oficial</strong> aparecerá nos relatórios mensais, listas de presença, atas, planos de ação e relatórios de humanização (PEH/PIH e Alta Responsável).
+      </p>
+      <table>
+        <tr>
+          <th>Configuração Atual</th>
+          <th>Status</th>
+        </tr>
+        <tr>
+          <td>Papel Timbrado personalizado</td>
+          <td><strong>${set.letterheadDataUrl ? 'Ativo' : 'Não enviado (usando cabeçalho padrão)'}</strong></td>
+        </tr>
+        <tr>
+          <td>Modo de exibição do timbrado</td>
+          <td><strong>${set.letterheadLayout === 'page' ? 'Folha inteira A4 (fundo do documento)' : 'Faixa de cabeçalho (topo do documento)'}</strong></td>
+        </tr>
+      </table>`;
+    openPrintPreview('Pré-visualização do Papel Timbrado', body, set, { useLetterhead: true });
+  }
+
   return {
     printMonthlyEPReport,
     printAttendanceSheet,
@@ -827,6 +910,7 @@ window.NEPHReports = (function () {
     printPehPihReport,
     printAltaResponsavelReport,
     printEmployeeDossier,
-    printActionPlanReport
+    printActionPlanReport,
+    printLetterheadPreview
   };
 })();

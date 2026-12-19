@@ -706,8 +706,9 @@ window.createSeedState = function createSeedState() {
     providerRole: 'Provedor / Administrador',
     annualHoursGoal: 6000,
     monthlyHoursGoal: 550,
-    logoDataUrl: '', // Logotipo institucional (PNG/JPG) exibido no menu lateral e cabeçalho padrão
+    logoDataUrl: '', // Logotipo institucional (PNG/JPG) exibido no menu lateral e nos Certificados
     letterheadDataUrl: '', // Papel timbrado oficial (PNG/JPG) exclusivo para relatórios e documentos PDF
+    letterheadLayout: 'auto', // 'auto' | 'page' (folha inteira A4) | 'header' (faixa de cabeçalho)
     geminiMode: 'api-free', // 'api-free' (Google AI Studio Free Tier) ou 'web-free' (gemini.google.com sem chave)
     geminiApiKey: '', // Chave gratuita do Google AI Studio (sem cartão de crédito)
     geminiModel: 'gemini-3.5-flash-lite',
